@@ -1,73 +1,68 @@
 # RustkinsDiscordBot — Cahier des charges fonctionnel et technique
 
-> **Statut :** proposition initiale (à valider par l'équipe)  
-> **Version du document :** 0.1  
+> **Statut :** périmètre et choix techniques validés ; paramètres de déploiement à renseigner  
+> **Version du document :** 0.2  
 > **Date :** 30 octobre 2026  
 > **Dépôt :** `Rustkins-Project/RustkinsDiscordBot`  
 > **Public cible :** les trois développeurs du projet Rustkins.
 
 ## 1. Objet et périmètre
 
-RustkinsDiscordBot est un **outil interne de collaboration**, totalement distinct du produit CI/CD Rustkins. Il facilite les échanges entre les trois développeurs en centralisant sur Discord les notifications GitHub, les demandes de review, les questions soumises par des agents via RustkinsMCP et certaines alertes sur l'infrastructure **de développement**.
+RustkinsDiscordBot est un **outil interne de collaboration**, totalement distinct du produit CI/CD Rustkins. Il facilite les échanges entre les trois développeurs en centralisant sur Discord les notifications et états de PR GitHub, les questions soumises par des agents via RustkinsMCP et certaines alertes sur l'infrastructure **de développement**.
 
 **Sources de vérité :**
 - **GitHub** : code, branches, pull requests, reviews et GitHub Actions.
-- **Azure Boards** : Work Items, backlog et suivi des tâches (pas GitHub Issues).
 - **RustkinsMCP** : interface des agents Codex / Claude Code pour les outils d'équipe.
-- **RustkinsDiscordBot** : état technique des notifications, prises en charge de review et questions.
+- **RustkinsDiscordBot** : état technique des notifications, relances, questions et réponses validées.
 - **Discord** : discussion et actions humaines.
+
+Azure Boards reste utilisé par l'équipe et par le MCP, mais **n'est pas intégré au bot Discord** : aucune lecture, écriture ou commande Azure DevOps.
 
 Le bot **n'exécute aucun modèle d'IA**, ne résume pas les conversations et ne reprend pas automatiquement une session agent. Il n'interagit pas avec l'API, le scheduler, les workers, les pipelines ou les bases du produit Rustkins.
 
 ## 2. Objectifs
 
-1. Faire apparaître les PR pertinentes sur Discord, avec leur état à jour.
-2. Savoir qui prend en charge les reviews, sans remplacer l'approbation GitHub.
-3. Permettre aux agents de demander une décision à l'équipe puis de récupérer une réponse explicitement validée.
-4. Notifier les échecs et récupérations des workflows **GitHub Actions** utilisés pour développer Rustkins.
-5. Signaler certains incidents des runners et services de **développement**, sans surveiller les workers du produit Rustkins.
-6. Créer, à la demande d'un humain, un Work Item Azure Boards à partir d'un message ou d'une discussion Discord.
-7. Limiter le bruit : une ressource = un message suivi quand c'est pertinent, pas une nouvelle notification à chaque changement.
+1. Publier les PR GitHub sur Discord et maintenir à jour leur état : auteur, reviewers demandés, checks, commentaires, reviews, fusion/fermeture.
+2. Diriger les développeurs vers GitHub pour toutes les reviews, sans action de review dans Discord.
+3. Relancer après un délai configurable les PR ouvertes qui attendent une review.
+4. Permettre aux agents de demander une décision à l'équipe via RustkinsMCP, puis de récupérer une réponse humaine explicitement validée dans Discord.
+5. Notifier uniquement les échecs et retours au vert des workflows **GitHub Actions**, sans publier leurs logs.
+6. Signaler les runners GitHub Actions auto-hébergés hors ligne et les jobs GitHub Actions bloqués en attente.
+7. Limiter le bruit : un message suivi par PR, déduplication et notifications ciblées.
+
+Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI/CD Rustkins.
 
 ## 3. Fonctionnalités retenues
 
-### 3.1 PR GitHub — notification et suivi
+### 3.1 PR GitHub — notification et suivi (lecture seule)
 
 **PR-01 — Nouvelle pull request**
-- Réception d'un événement GitHub `pull_request.opened` depuis les dépôts configurés.
-- Publication dans un canal Discord configurable par dépôt (par défaut un canal PR).
-- Affichage du dépôt, numéro, titre, auteur, description tronquée, lien, branches source/cible, statut draft et reviewers demandés.
-- Une même PR conserve le même message Discord, stocké en base.
-- Sur réouverture ou passage de draft à « ready for review », restaurer/mettre à jour le message et le traitement des reviewers.
+- Recevoir `pull_request.opened` depuis les dépôts GitHub explicitement configurés.
+- Publier dans le canal Discord configuré : dépôt, numéro, titre, auteur, description tronquée, lien GitHub, branches, statut draft et reviewers demandés.
+- Une PR = un message Discord suivi ; conserver `channel_id` / `message_id` en SQLite.
+- Une PR réouverte ou passée en « ready for review » réutilise le message existant.
 
-**PR-02 — Demande de reviewers**
-- Priorité aux utilisateurs explicitement demandés par GitHub.
-- Correspondance configurable `github_login -> discord_user_id`.
-- Les règles par chemins modifiés ou `CODEOWNERS` sont une évolution optionnelle, pas un prérequis du premier jalon.
-- Ne pas mentionner l'auteur de la PR ; ne pas inventer de reviewer en l'absence de mapping.
-- Ne pas envoyer automatiquement de demandes de review **sur GitHub** : cette fonctionnalité relève seulement de la notification.
+**PR-02 — Reviewers et mentions**
+- Lire les reviewers explicitement demandés sur GitHub.
+- Correspondance configurable `github_login -> discord_user_id` pour mentionner les bons développeurs.
+- Ne jamais ajouter, supprimer ou valider des reviews via Discord ; toutes les opérations restent dans GitHub.
+- Pas de système de « prise en charge » ou de boutons PR Discord.
 
-**PR-03 — Prise en charge Discord**
-- Bouton « Je prends la review » sur le message PR.
-- Un membre autorisé peut devenir responsable de la review ; son identité Discord et l'horodatage sont persistés.
-- Si la PR est déjà prise en charge, le bot indique qui en est responsable ; pas de remplacement silencieux.
-- Option « Libérer la review » pour le responsable ou un administrateur.
-- Une prise en charge Discord n'est **pas** une approbation GitHub et ne modifie pas GitHub.
+**PR-03 — Mise à jour des statuts**
+- Traiter les événements `pull_request` (opened, reopened, edited, synchronize, ready_for_review, converted_to_draft, review_requested, review_request_removed, closed), `pull_request_review`, ainsi que les événements de commentaires et de checks nécessaires.
+- Relire l'état actuel sur GitHub avant de modifier le message pour résister aux événements reçus dans le désordre.
+- Afficher, quand disponibles : draft / ouvert / fusionné / fermé, checks (success, pending, failed), nombre de commentaires, nombre de reviews et état des approbations / changements demandés.
+- Ne pas confondre « nombre d'événements de review » et « nombre de reviewers ayant approuvé ». Le bot peut afficher les deux si les libellés sont explicites.
+- Une review GitHub est la seule source de vérité de son état ; aucun critère d'approbation indépendant n'est calculé dans Discord.
+- En cas d'événement non couvert (ex. commentaires), une réconciliation périodique facultative peut mettre à jour le message sans créer de doublon.
 
-**PR-04 — Suivi**
-- Événements pris en compte : `pull_request` (opened, reopened, edited, synchronize, ready_for_review, converted_to_draft, review_requested, review_request_removed, closed), `pull_request_review.submitted` et `pull_request_review.dismissed`.
-- Relecture de l'état courant GitHub lorsque nécessaire, puis modification du message Discord existant.
-- Statuts affichés distinctement : draft, review attendue, prise en charge, changements demandés, approuvée, fusionnée, fermée sans fusion.
-- L'approbation affichée vient des reviews GitHub ; les règles de branche GitHub restent souveraines.
-- À la fermeture, arrêt des relances et désactivation des boutons d'action.
-- Une nouvelle livraison ou un événement arrivé dans le désordre ne doit pas faire revenir la PR à un état antérieur : recharger l'état GitHub.
-
-**PR-05 — Relances**
-- Une tâche planifiée examine les PR ouvertes non finalisées.
-- Valeurs initiales **proposées**, configurables : première relance après 24 h sans review, puis au plus une relance toutes les 24 h, maximum deux relances automatiques.
-- Si un responsable Discord existe, le mentionner ; sinon, mentionner les reviewers GitHub connus.
-- Pas de relance sur les drafts, PR fusionnées/fermées, ni après validation suffisante selon la politique définie.
-- Stocker `last_reminded_at` et `reminder_count`, afin de ne pas relancer plusieurs fois après redémarrage.
+**PR-04 — Relances**
+- Examiner périodiquement les PR ouvertes, non draft et toujours en attente d'une review demandée sur GitHub.
+- Premier rappel après **48 h** par défaut ; intervalle entre rappels **48 h** par défaut ; maximum deux rappels automatiques par défaut. Ces trois valeurs sont configurables via variables d'environnement.
+- Mentionner uniquement les reviewers demandés avec un mapping Discord, sinon afficher simplement le lien GitHub.
+- Pas de relance après fermeture, fusion ou lorsque les reviewers demandés ont terminé leurs reviews.
+- Conserver `last_reminded_at` et `reminder_count` en SQLite ; ne pas réinitialiser ces valeurs à chaque webhook.
+- Pas de plage d'heures silencieuses dans la première version.
 
 ### 3.2 Questions soumises par les agents via RustkinsMCP
 
@@ -102,68 +97,50 @@ Le bot **n'exécute aucun modèle d'IA**, ne résume pas les conversations et ne
 ### 3.3 GitHub Actions — notifications CI
 
 **CI-01 — Workflow échoué**
-- Réception de `workflow_run.completed` et examen de la conclusion.
-- Pour `failure` (et, selon configuration, `timed_out` / `action_required`), créer une alerte dans le canal CI.
-- Contenu : dépôt, workflow, branche/PR, SHA court, URL du run, job(s) échoué(s) et step(s) échouée(s) si disponibles.
-- Un extrait **déterministe** des logs peut être inclus si l'accès GitHub est autorisé, que le contenu est limité, et après filtrage des secrets connus.
-- Ne pas présenter cet extrait comme un résumé IA ; si les logs sont indisponibles ou ne peuvent pas être diffusés sûrement, montrer le job et le lien vers GitHub.
-- Ne pas publier les logs complets dans Discord.
+- Consommer `workflow_run.completed` et examiner la conclusion.
+- Notifier les conclusions `failure` (et éventuellement `timed_out` / `action_required` selon configuration).
+- Message : dépôt, nom du workflow, branche/PR, SHA court, statut, noms des jobs échoués si disponibles et lien GitHub Actions.
+- **Aucun log GitHub Actions dans Discord**, ni complet ni extrait ; pas d'analyse IA.
 
 **CI-02 — Retour au vert**
-- Conserver le dernier état pertinent par `repository + workflow + branche/PR`.
-- Lorsqu'un workflow passe de `failed` à `success`, publier **une seule** notification de rétablissement.
-- Une réussite sans échec précédent ne déclenche aucun message.
-- Prévoir plusieurs tentatives du même run (rerun) et traiter les événements dans un ordre robuste.
+- Mémoriser le dernier état par dépôt + workflow + branche/PR.
+- Émettre une seule notification de récupération lors du passage de `failed` à `success`.
+- Ne pas notifier les succès ordinaires, sans échec antérieur.
+- Traiter correctement les reruns, tentatives et arrivées désordonnées.
 
 **CI-03 — Anti-spam**
-- Éviter les messages de succès ordinaires.
-- Dédupliquer les notifications par run / tentative / transition.
-- Ne pas considérer un `cancelled` comme une guérison ou un nouvel échec sans configuration explicite.
+- Dédupliquer les notifications par run/tentative/transition.
+- Un `cancelled` n'est ni une guérison ni un nouvel échec, sauf choix explicite ultérieur.
 
-### 3.4 Alertes d'infrastructure de développement
+### 3.4 Alertes d'infrastructure de développement (GitHub uniquement)
 
 **INF-01 — Runners GitHub Actions auto-hébergés**
-- Suivre uniquement les runners de développement configurés (aucun worker Rustkins).
-- Vérification périodique par l'API GitHub, si les droits requis sont disponibles.
-- Signaler un runner `offline` après deux vérifications consécutives (proposition) et son retour `online`.
-- Stocker le dernier état pour éviter les répétitions.
+- Suivre seulement les runners GitHub Actions configurés pour l'équipe (aucun worker du produit Rustkins).
+- Vérifier leur statut `online` / `offline` avec l'API GitHub, selon les permissions accordées.
+- Alerter après deux observations consécutives `offline` par défaut, puis sur retour `online`.
+- Enregistrer les transitions en SQLite pour éviter les notifications répétitives.
 
-**INF-02 — Exécutions bloquées**
-- Détecter, par vérification périodique, les jobs GitHub Actions restés `queued` au-delà d'un seuil configurable (proposition : 20 minutes).
-- Publier une alerte contenant le lien du job ; ne pas affirmer que la cause est le runner tant qu'elle n'est pas connue.
-- Une même situation ne déclenche pas des alertes répétées en continu.
+**INF-02 — Jobs GitHub Actions bloqués**
+- Repérer les jobs `queued` dépassant un seuil de **20 minutes** par défaut, configurable.
+- Inclure le nom et le lien du job GitHub Actions, sans présumer que le runner est nécessairement responsable.
+- Alerter une seule fois par épisode de blocage, puis signaler la résolution si cette option est activée.
 
-**INF-03 — Ressources**
-- CPU/RAM/disque ne sont **pas** disponibles via la seule présence du bot Discord ou les webhooks GitHub.
-- Une collecte externe (exporter / health endpoint / monitoring) serait indispensable.
-- **Hors premier périmètre**, à ajouter seulement si une source de métriques existe.
+**INF-03 — Exclusions**
+- Aucune surveillance CPU, RAM, disque, RabbitMQ ou d'autres composants hors GitHub.
+- Aucune surveillance des services ou workers du produit CI/CD Rustkins.
 
-### 3.5 Discord -> Azure Boards
+### 3.5 Fonctionnalités explicitement exclues
 
-**ADO-01 — Créer un Work Item depuis un message**
-- Commande contextuelle « Créer un Work Item » sur un message Discord ou commande slash dans un thread.
-- Ouvrir un formulaire comportant type (`Task`, `Bug`, `User Story` selon le projet Azure), titre et description modifiables.
-- Le contenu du message sélectionné et le lien vers la discussion peuvent servir de contexte. Aucune synthèse automatique des échanges.
-- Demander une confirmation explicite avant création.
-- Créer **un Work Item Azure Boards** via l'API REST Azure DevOps, jamais une GitHub Issue.
-- Après succès, répondre avec l'ID et l'URL du Work Item ; enregistrer le lien source Discord -> Work Item.
-- Eviter les doublons sur une répétition de la même opération.
-
-**ADO-02 — Contrôle d'accès**
-- Création réservée aux trois identités Discord autorisées.
-- Organisation, projet, types de work items et champs modifiables limités par configuration.
-- Identité de service Azure DevOps à droits minimaux ; journaliser le demandeur Discord.
-
-### 3.6 Fonctionnalités explicitement exclues
-
+- **Toute intégration Azure DevOps** : aucune création de Work Item, lecture, commande ou authentification Azure depuis Discord.
+- Toute action de review GitHub dans Discord : pas de prise en charge, approbation, demande de modifications, merge ou fermeture de PR.
 - IA ou LLM hébergé dans le bot ; résumé automatique des threads.
 - Pilotage ou exécution d'agents depuis Discord.
-- Approbation / merge / fermeture de PR **sur GitHub** depuis Discord.
-- Exécution, annulation, scheduling ou contrôle des jobs du **produit Rustkins**.
-- Gestion de GitHub Issues à la place d'Azure Boards.
+- Publication des logs GitHub Actions dans Discord.
+- Contrôle d'exécutions ou de workers du **produit Rustkins**.
+- Création d'issues GitHub depuis Discord.
 - Synchronisation exhaustive des conversations Discord ou des conversations IA.
-- Dashboard web, permissions multi-tenant, configuration en libre-service, marketplace de plugins.
-- Surveillance des workers / queues / bases du moteur Rustkins.
+- Dashboard web, multi-tenant, configuration en libre-service, marketplace de plugins.
+- Monitoring hors GitHub, en particulier mesures CPU/RAM/disque.
 
 ## 4. Architecture cible
 
@@ -178,7 +155,6 @@ flowchart TB
   GitHub["GitHub Repos + Actions"] -->|Webhook HMAC| Bot
   Bot <-->|API GitHub| GitHub
   Bot <-->|Gateway + REST| Discord["Serveur Discord équipe"]
-  Bot -->|REST création Work Item| Boards["Azure Boards"]
   Bot <--> DB[("SQLite bot")]
   MCP <--> MCPDB[("Base MCP indépendante")]
   Product["Rustkins CI/CD (produit)"]
@@ -187,7 +163,7 @@ flowchart TB
 
 Le diagramme montre une dépendance de **développement** à GitHub ; le bot ne contacte jamais le produit Rustkins.
 
-**Déploiement proposé :** un seul conteneur de bot sur la VM de vos outils internes, qui héberge ASP.NET Core et un `BackgroundService` Discord.Net. Le Gateway reste connecté de manière permanente. Les endpoints HTTP et les traitements planifiés sont hébergés dans le même processus **du bot**, sans nécessiter de microservices supplémentaires.
+**Déploiement proposé :** un seul conteneur de bot sur la VM de vos outils internes, qui héberge ASP.NET Core et un `BackgroundService` NetCord. Le Gateway reste connecté de manière permanente. Les endpoints HTTP et les traitements planifiés sont hébergés dans le même processus **du bot**, sans nécessiter de microservices supplémentaires.
 
 ## 5. Choix techniques proposés
 
@@ -195,18 +171,17 @@ Le diagramme montre une dépendance de **développement** à GitHub ; le bot ne 
 |---|---|
 | Runtime | .NET 10 |
 | Framework HTTP | ASP.NET Core minimal API ou contrôleurs légers |
-| Bot | Discord.Net (Gateway, InteractionService, boutons, menus contextuels, modals) |
+| Bot | **NetCord** (Gateway, commandes contextuelles et intégration .NET Host) |
 | Exécution asynchrone | `BackgroundService`, `PeriodicTimer` / services hébergés |
 | Persistance | EF Core + SQLite, migrations versionnées |
 | GitHub | GitHub App dédiée + webhooks + appels REST (Octokit ou HttpClient) |
-| Azure Boards | `HttpClientFactory` + API REST Work Items 7.1 |
 | Logs | `ILogger` JSON structurés ; pas de contenus sensibles |
 | Tests | xUnit, tests unitaires et intégration SQLite / HTTP simulé |
 | Déploiement | Docker Compose, volume SQLite, secrets injectés au runtime |
 
 Pourquoi SQLite : un service unique, trois utilisateurs, faible volume et pas de besoin multi-instance. Si un déploiement multi-réplicas devient nécessaire, la persistance et le traitement de jobs devront être reconsidérés.
 
-**Application GitHub :** préférer une GitHub App **spécifique au bot** pour limiter ses permissions et ne pas coupler sa configuration à celle du MCP existant. Réutiliser une App existante resterait possible avec une analyse des permissions et secrets. Les contrôles des runners d'organisation nécessitent des permissions supplémentaires explicites et peuvent être reportés.
+**Application GitHub :** créer une **GitHub App dédiée au bot**, distincte de celle de RustkinsMCP. Restreindre l'installation aux dépôts nécessaires, aux droits de lecture (PR, reviews, checks, GitHub Actions, métadonnées et commentaires si activés) et aux webhooks utiles. Les contrôles des runners d'organisation peuvent nécessiter des permissions complémentaires explicites.
 
 ## 6. Intégration MCP <-> Bot (contrat initial)
 
@@ -265,59 +240,52 @@ Quand `pending`, le champ `answer` vaut `null`. Réponses normalisées, erreurs 
 - `GET /health/ready` : stockage prêt, sans secrets ni exposition de l'état privé.
 - L'annulation des questions peut être ajoutée plus tard via endpoint interne explicite.
 
-## 7. Discord — canaux, commandes et identités
+## 7. Discord — canaux, interactions et identités
 
-**Canaux logiques (IDs configurables ; noms indicatifs uniquement) :**
-- `#pull-requests` : une publication suivie par PR.
-- `#ai-questions` : une publication + un thread par question MCP.
-- `#ci-alerts` : échecs et rétablissements GitHub Actions.
-- `#dev-infrastructure` : runners hors ligne et jobs bloqués.
+**Canaux créés manuellement**, IDs renseignés par configuration (noms indicatifs) :
+- `#pull-requests` : messages PR et rappels.
+- `#ai-questions` : question MCP + thread de discussion.
+- `#ci-alerts` : échec et récupération GitHub Actions.
+- `#dev-infrastructure` : runners hors ligne et jobs GitHub Actions bloqués.
 
-**Interactions :**
-- Bouton sur PR : « Je prends la review » / « Libérer la review ».
-- Commande contextuelle sur un message du thread question : « Valider comme réponse ».
-- Commande contextuelle sur un message : « Créer un Work Item ».
-- Commande slash optionnelle : `/workitem create` dans le thread concerné.
+**Interactions Discord :**
+- Une seule interaction métier : commande contextuelle sur un message du thread de question « Valider comme réponse ».
+- Aucun bouton de review PR, aucune commande de création de Work Item et aucun pilotage d'agent.
 
 **Identités :**
-- Allowlist des trois `discord_user_id`.
-- Mapping facultatif et administré `discord_user_id <-> github_login` pour les mentions.
-- Pas de confiance dans le pseudonyme Discord ou le contenu d'un message comme preuve d'identité.
-- Actions sensibles vérifiées côté serveur à chaque interaction.
+- Allowlist des trois `discord_user_id` autorisés pour les validations.
+- Mapping configurable `github_login <-> discord_user_id` pour les mentions des reviewers.
+- **Aucun mapping Azure DevOps**.
+- Aucun utilisateur déterminé uniquement par pseudonyme/nom affiché ; vérifier l'ID réel à chaque action.
 
-**Intents Discord :** privilégier les commandes contextuelles, boutons et modals. Le contenu du message ciblé par une commande contextuelle est accessible dans ce cadre ; cela évite d'activer systématiquement l'intent privilégié `MESSAGE_CONTENT`. Si, plus tard, on souhaite analyser automatiquement les messages de tout un thread, il faudra revoir les intents et les règles de confidentialité.
+**Intents Discord :** privilégier la commande contextuelle pour sélectionner précisément la réponse. Pas de lecture ni de synthèse automatique de l'ensemble des messages des threads ; éviter l'intent privilégié `MESSAGE_CONTENT` tant qu'il n'est pas nécessaire.
 
 ## 8. Modèle de données minimal du bot
 
-Aucune table commune avec RustkinsMCP.
+SQLite propre au bot ; aucune table partagée avec RustkinsMCP.
 
 ```mermaid
 erDiagram
-  TEAM_USER ||--o{ REVIEW_CLAIM : claims
-  TRACKED_PR ||--o| REVIEW_CLAIM : assigned
   TEAM_USER ||--o{ AGENT_QUESTION : requests
   AGENT_QUESTION ||--o| QUESTION_ANSWER : resolves
   TEAM_USER ||--o{ QUESTION_ANSWER : validates
   TRACKED_PR ||--o{ PR_REMINDER : reminds
-  DISCORD_WORKITEM_LINK }o--|| TEAM_USER : created_by
 ```
 
 | Entité | Champs essentiels / contraintes |
 |---|---|
-| `TeamUser` | `discord_user_id` unique, `github_login`, actif, rôle interne |
-| `TrackedPr` | `repo_id`, `pr_number` (unique ensemble), `discord_channel_id`, `discord_message_id`, statut, dernier SHA, timestamps |
-| `ReviewClaim` | `tracked_pr_id` unique si actif, `discord_user_id`, `claimed_at`, `released_at` |
-| `PrReminder` | PR, date, destinataires, résultat de l'envoi ; compteur dérivable |
-| `AgentQuestion` | `id`, `idempotency_key` + identité appelante uniques, auteur MCP, titre, texte, contexte explicite, statut, `thread_id`, timestamps |
-| `QuestionAnswer` | `question_id` unique, `message_id`, snapshot réponse, auteur du message, validateur, `validated_at` |
-| `CiWorkflowState` | clé unique dépôt/workflow/ref, dernier état, run/attempt, `last_notified_at` |
+| `TeamUser` | `discord_user_id` unique, `github_login`, actif, droit de valider |
+| `TrackedPr` | `repo_id` + `pr_number` uniques, `discord_channel_id`, `discord_message_id`, état GitHub, timestamps et compteurs de rappel |
+| `PrReminder` | PR, date, destinataires, résultat de l'envoi |
+| `AgentQuestion` | `id`, `idempotency_key` + identité appelante uniques, auteur MCP, titre, texte/contexte explicites, état, `thread_id`, timestamps |
+| `QuestionAnswer` | `question_id` unique, `message_id`, snapshot de la réponse, auteur, validateur, `validated_at` |
+| `CiWorkflowState` | clé dépôt/workflow/ref, dernier état, run/attempt, `last_notified_at` |
 | `InfrastructureAlert` | cible/type uniques, statut, première observation, dernière notification |
-| `DiscordWorkItemLink` | message/thread source unique selon opération, `azure_work_item_id`, créateur, timestamp |
-| `GitHubDelivery` | `X-GitHub-Delivery` unique, type, statut de traitement, horodatage |
-| `PendingOperation` | type, référence métier, payload minimal, statut, tentatives, `next_attempt_at`, `last_error` |
-| `AuditEvent` | acteur, source, action, résultat, référence, date (sans secrets) |
+| `GitHubDelivery` | `X-GitHub-Delivery` unique, type, traitement, horodatage |
+| `PendingOperation` | type, objet métier, payload minimal, état, essais, `next_attempt_at`, erreur |
+| `AuditEvent` | acteur, action, résultat, référence, date (sans secrets) |
 
-État durable en SQLite ; transactions pour les prises en charge concurrentes et les validations de réponses. Enregistrer les opérations sortantes avant envoi pour garantir une reprise après redémarrage, avec idempotence autant que possible. Prévoir une **réconciliation** si une publication Discord réussit alors que la confirmation locale est perdue, pour éviter les doublons.
+État durable en SQLite et transactions pour les validations concurrentes. Enregistrer les opérations sortantes et prévoir une réconciliation lorsqu'un message Discord a été envoyé mais que sa confirmation locale a été perdue.
 
 ## 9. Traitement des événements et robustesse
 
@@ -334,18 +302,18 @@ Pas de RabbitMQ, Kubernetes ou système de queue séparé uniquement pour ce pet
 
 - Endpoint GitHub public uniquement derrière HTTPS ; validation HMAC SHA-256 **obligatoire**.
 - API MCP -> bot **privée**, accessible via VPN/réseau interne, protégée par une identité de service dédiée (clé longue et rotative ou mécanisme équivalent).
-- Séparer clés du bot Discord, GitHub App, Azure DevOps et authentification interne ; aucun secret dans Git ni dans les logs.
+- Séparer clés du bot Discord, GitHub App et authentification interne ; aucun secret dans Git ni dans les logs.
 - Restreindre les installations GitHub App aux dépôts nécessaires ; permissions GitHub minimales (PR lecture, Actions lecture, métadonnées, selon besoins).
-- Autoriser uniquement les trois Discord IDs configurés pour validation, prise en charge et création Work Item.
+- Autoriser uniquement les trois Discord IDs configurés à valider les réponses des questions.
 - Restreindre le serveur/guild Discord et les canaux ; éviter `@everyone` et mentions arbitraires.
-- Limiter les messages, URLs, extraits de logs et textes d'agent ; traiter leur contenu comme **non fiable** ; pas de parse/exec de commandes depuis ces textes.
+- Limiter les messages, URLs et textes d'agent ; traiter leur contenu comme **non fiable** ; pas de parse/exec de commandes depuis ces textes.
 - Journaliser les actions humaines sans enregistrer tout l'historique des discussions.
 - Sauvegarder le fichier SQLite et tester une restauration.
-- Les exports de logs GitHub peuvent contenir des valeurs sensibles même après redaction : préférer des métadonnées de step et liens GitHub si doute.
+- Ne jamais récupérer ni publier de logs GitHub Actions pour les notifications Discord.
 
 ## 11. Configuration minimale
 
-Exemple de clés de configuration (valeurs à renseigner, **pas de vrais secrets dans ce document**) :
+Tous les IDs, seuils et durées ci-dessous sont injectés via configuration / variables d'environnement. Les canaux sont créés **manuellement**. Les valeurs ci-dessous sont des noms de clés, pas de vrais secrets :
 
 ```text
 Discord__BotToken
@@ -361,19 +329,24 @@ GitHub__InstallationId
 GitHub__PrivateKeyPath
 GitHub__WebhookSecret
 GitHub__AllowedRepositories__0
-AzureBoards__Organization
-AzureBoards__Project
-AzureBoards__CredentialSource
 InternalApi__ServiceToken
 ConnectionStrings__BotDb
-Reviews__FirstReminderHours
-Reviews__ReminderCooldownHours
-Reviews__MaxAutomaticReminders
-Monitoring__RunnerPollMinutes
-Monitoring__QueuedJobThresholdMinutes
+PullRequests__ReminderDelayHours=48
+PullRequests__ReminderIntervalHours=48
+PullRequests__MaxAutomaticReminders=2
+Monitoring__RunnerPollMinutes=5
+Monitoring__RunnerOfflineConsecutiveChecks=2
+Monitoring__QueuedJobThresholdMinutes=20
+Retention__ClosedPrDays=90
+Retention__WebhookDeliveryDays=7
+Retention__NotificationHistoryDays=30
+Retention__AuditDays=90
+Retention__QuestionsDays=0
 ```
 
-Valider la configuration au démarrage et échouer clairement lorsqu'une fonctionnalité activée manque de paramètres. La configuration des canaux et dépôts est explicite.
+`Retention__QuestionsDays=0` signifie **conservation sans expiration automatique** des questions et réponses validées. Les autres durées sont des valeurs par défaut **configurables** ; les données permanentes de configuration ne sont pas nettoyées automatiquement.
+
+Valider les paramètres au démarrage. Ne pas afficher de secrets dans les journaux. Les identifiants de Discord et des repos sont définis au déploiement, sans UI de configuration.
 
 ## 12. Déploiement
 
@@ -387,87 +360,85 @@ Valider la configuration au démarrage et échouer clairement lorsqu'une fonctio
 
 ## 13. Tests et critères d'acceptation
 
-### PR
-- Une PR ouverte produit exactement un message dans le bon canal.
+### PR GitHub
+- Une PR ouverte produit un seul message dans le canal configuré.
 - Une deuxième livraison identique ne produit aucun doublon.
-- Le message est mis à jour sur edit, push, review, merge et close.
-- Un bouton de prise en charge ne peut pas attribuer simultanément la PR à deux personnes.
-- Un utilisateur hors allowlist ne peut ni prendre ni libérer une review.
-- Une approbation Discord n'est jamais considérée comme review GitHub.
+- Le message est mis à jour après changement de titre, push, review, check, commentaire, merge et fermeture.
+- Les reviews, checks et commentaires proviennent des données GitHub et sont correctement libellés.
+- Aucun bouton ni commande ne permet de prendre en charge ou d'approuver une PR depuis Discord.
 - Une PR draft ou fermée ne reçoit pas de relance.
-- Les relances suivent les seuils, le cooldown et la limite configurée.
+- Les rappels utilisent les valeurs d'environnement, par défaut 48 h / 48 h / 2 rappels.
 
-### Questions
-- `ask_team` crée une question durable et un thread (éventuellement après retry).
-- La même clé d'idempotence pour le même acteur n'ouvre pas un deuxième thread.
-- Une réponse non validée ne change pas le statut.
-- Seule la commande contextuelle d'un développeur autorisé valide une réponse d'un thread associé.
-- Le MCP récupère exactement le message sélectionné et son historique minimal d'attribution.
-- Redémarrage du bot : question et décision restent disponibles.
+### Questions MCP
+- `ask_team` crée une question durable et un thread Discord, avec retry en cas de panne.
+- Même clé d'idempotence / même acteur = pas de duplication.
+- Une discussion libre dans le thread n'est jamais une décision validée.
+- Seule une commande contextuelle autorisée valide le contenu d'un message précis.
+- `get_team_question` retourne `pending` ou la réponse validée exacte.
+- Redémarrage : la question et sa décision restent disponibles.
 
-### CI / infra
-- Premier échec GitHub Actions : une notification avec workflow + job/step si connus.
-- Succès ordinaire : silence ; succès après échec : une notification de rétablissement.
-- Répétition/réordonnancement des webhooks : pas de fausse guérison.
-- Runner offline confirmé : une alerte ; runner online confirmé : rétablissement.
-- Job en attente trop longue : une alerte non répétitive.
+### GitHub Actions et infrastructure
+- Premier échec : notification avec workflow, job et lien, **sans aucun log**.
+- Succès ordinaire : silence ; succès après échec : une seule notification de récupération.
+- Webhooks dupliqués ou désordonnés : pas de faux changements d'état.
+- Runner offline confirmé : alerte ; retour online : message de rétablissement.
+- Job GitHub Actions en attente trop longtemps : une alerte non répétitive.
+- Pas d'alerte CPU, RAM ou service hors GitHub.
 
-### Azure Boards
-- Un développeur peut sélectionner un message, compléter un formulaire et créer un Work Item.
-- Sans confirmation, aucun Work Item n'est créé.
-- Une création répétée ne crée pas deux Work Items.
-- L'ID et le lien Azure Boards sont publiés après confirmation du fournisseur.
-- Aucune GitHub Issue n'est créée.
-
-### Sécurité / résilience
+### Sécurité, configuration et maintenance
 - Signature GitHub absente/invalide rejetée ; dépôt hors allowlist ignoré/rejeté.
-- API interne sans identité valide : `401/403`.
-- Reprise après indisponibilité temporaire de Discord ou GitHub, sans pertes silencieuses.
-- Aucun secret ni log complet n'apparaît dans les messages ou journaux.
-- Le service redémarre et retrouve les états de PR, questions et alertes.
-- Tests d'intégration via vrai SQLite temporaire + clients Discord/GitHub/Azure simulés.
+- API interne sans authentification valide : `401/403`.
+- Validation de question refusée à tout Discord ID hors allowlist.
+- Aucun secret ni log GitHub Actions publié dans Discord ou les journaux du bot.
+- Les durées de rétention configurées sont respectées, sans suppression des questions si `Retention__QuestionsDays=0`.
+- Aucune connexion ou permission Azure DevOps n'est nécessaire pour démarrer le bot.
+- Tests d'intégration avec SQLite temporaire et clients Discord/GitHub simulés.
 
 ## 14. Plan de livraison proposé
 
-Chaque jalon doit être testable et utilisable indépendamment ; il ne correspond pas à une version du **produit** Rustkins.
+Chaque jalon est testable indépendamment et ne correspond pas à une version du produit Rustkins.
 
 | Jalon | Résultat livrable |
 |---|---|
-| **D0 — Socle** | Projet .NET 10, Discord.Net, SQLite, configuration, Docker, API et authentification interne, tests de base |
-| **D1 — PR** | Webhooks GitHub signés, messages PR, reviewers, prise en charge, mise à jour, relances |
-| **D2 — Questions MCP** | API privée, ajout de deux outils côté RustkinsMCP, threads Discord, validation contextuelle, récupération |
-| **D3 — CI** | GitHub Actions failure/recovery, détails de jobs, extrait déterministe limité si sûr |
-| **D4 — Azure Boards** | Créer un Work Item depuis Discord avec formulaire et confirmation |
-| **D5 — Infrastructure dev** | Runners offline/online, jobs en attente, anti-spam |
+| **D0 — Socle** | .NET 10, **NetCord**, SQLite, configuration, Docker, API interne authentifiée, tests |
+| **D1 — PR** | GitHub App dédiée, webhooks signés, messages PR, reviewers, checks/commentaires/reviews, relances |
+| **D2 — Questions MCP** | API privée, outils côté RustkinsMCP, threads Discord, validation contextuelle, restitution |
+| **D3 — CI** | Échec/rétablissement GitHub Actions, noms de jobs et liens ; aucun log |
+| **D4 — Monitoring GitHub** | Runners offline/online et jobs en attente, seuils configurables, déduplication |
 
-**Ordre D4/D5 interchangeable** selon le besoin concret de l'équipe. L'alerte CPU/RAM/disque nécessite une source de métriques externe et n'entre pas automatiquement dans D5.
+Il n'y a **pas** de jalon Azure Boards, ni de suivi d'infrastructure extérieur à GitHub.
 
-## 15. Décisions encore ouvertes
+## 15. Décisions actées et paramètres de déploiement
 
-À valider avant les développements concernés :
-1. **Discord.Net ou DSharpPlus ?** Proposition : Discord.Net.
-2. **GitHub App spécifique au bot ou extension d'une app existante ?** Proposition : GitHub App dédiée.
-3. **Canaux Discord exacts** et leur mapping par dépôt.
-4. **Mappings Discord -> GitHub -> Azure**, identités autorisées, admins.
-5. **Critère de review suffisante** et nombre minimal d'approbations exigé par repo (source GitHub prioritaire).
-6. **Seuils de relance** et politique éventuelle d'heures silencieuses.
-7. **Sources de monitoring** disponibles pour les runners et jobs bloqués.
-8. **Gestion des logs GitHub Actions** : proposition prudente : détails job/step en D3, extraits de logs désactivés jusqu'à validation explicite de la politique de diffusion.
-9. **Rétention** des questions, des audits et des états clos.
-10. **Accès Azure Boards** : organisation, projet, identité de service et types de Work Items autorisés.
+**Choix actés :**
+1. **NetCord** + .NET 10 / ASP.NET Core.
+2. Une **GitHub App propre au bot**, indépendante de l'App RustkinsMCP.
+3. Canaux Discord créés manuellement ; ID de chaque canal en configuration.
+4. Mapping **Discord <-> GitHub** uniquement ; aucune identité Azure DevOps dans le bot.
+5. PR GitHub **en lecture seule** : statuts, checks, reviews, commentaires, lien ; pas de bouton de prise en charge ni d'approbation.
+6. Rappels par défaut après **48 heures**, paramètres par variables d'environnement ; pas de gestion d'heures silencieuses au départ.
+7. Monitoring limité à **GitHub Actions**, aux runners et aux jobs en attente.
+8. **Zéro log GitHub Actions dans Discord**.
+9. Rétention configurable par variables d'environnement ; conservation indéfinie des questions/réponses par défaut.
+10. **Zéro intégration Azure DevOps** : pas de création de Work Items depuis Discord.
 
-Ces choix restent configurables. Ne pas les figer silencieusement dans le code.
+**Valeurs à renseigner lors du déploiement (pas de décision d'architecture supplémentaire) :**
+- IDs réels de la guild, des canaux et des trois développeurs ; logins GitHub correspondants.
+- Liste des repositories suivis et installation/permissions de la GitHub App.
+- DNS, routes HTTPS et secret d'authentification interne MCP -> bot.
+- Volume SQLite et emplacement des sauvegardes.
+
+Toute extension fonctionnelle au-delà de ce périmètre fait l'objet d'une décision explicite.
 
 ## 16. Documentation technique officielle de référence
 
 - Discord — Interactions : https://docs.discord.com/developers/platform/interactions
 - Discord — Gateway / Message Content : https://docs.discord.com/developers/events/gateway
-- Discord.Net — InteractionService : https://docs.discordnet.dev/guides/int_framework/intro
+- NetCord — documentation : https://netcord.dev/
 - GitHub — événements webhook : https://docs.github.com/en/webhooks/webhook-events-and-payloads
 - GitHub — validation signatures : https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
 - GitHub — GitHub Actions jobs : https://docs.github.com/en/rest/actions/workflow-jobs
 - GitHub — runners self-hosted : https://docs.github.com/en/rest/actions/self-hosted-runners
-- Azure Boards — création Work Item : https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/create?view=azure-devops-rest-7.1
 - RustkinsMCP — dépôt : https://github.com/Rustkins-Project/RustkinsMCP
 
 ---
