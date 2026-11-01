@@ -1,6 +1,6 @@
 # RustkinsDiscordBot
 
-Bot Discord interne de l'équipe Rustkins, indépendant du produit CI/CD Rustkins. Le [cahier des charges](docs/01-cahier-des-charges.md) définit les jalons D0 à D4. Ce dépôt implémente actuellement **D0, le socle** : .NET 10, NetCord, SQLite, configuration, API interne authentifiée, Docker et tests. Les notifications GitHub, les questions MCP et les alertes arriveront dans les jalons suivants.
+Bot Discord interne de l'équipe Rustkins, indépendant du produit CI/CD Rustkins. Le [cahier des charges](docs/01-cahier-des-charges.md) définit les jalons D0 à D4 ; l'[architecture](docs/02-architecture.md) décrit les frontières Domain / Application / Infrastructure / API. Ce dépôt implémente actuellement **D0, le socle** : .NET 10, NetCord, SQLite, configuration, API interne authentifiée, Docker et tests. Les notifications GitHub, les questions MCP et les alertes arriveront dans les jalons suivants.
 
 ## Développement
 
@@ -14,15 +14,15 @@ dotnet build RustkinsDiscordBot.slnx --no-restore
 dotnet test RustkinsDiscordBot.slnx --no-build
 ```
 
-La configuration utilise les variables d'environnement .NET (`Discord__BotToken`, `Discord__GuildId`, `Discord__Channels__*`, `Team__Users__*`, `InternalApi__ServiceToken`, `ConnectionStrings__BotDb`). Les quatre IDs de canaux, les trois IDs Discord et logins GitHub sont obligatoires. Le jeton de service doit contenir au moins 32 caractères. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` et ne lit pas le contenu des messages.
+La configuration D0 utilise les variables d'environnement .NET (`Discord__BotToken`, `Team__Users__*`, `InternalApi__ServiceToken`, `ConnectionStrings__BotDb`). Les trois IDs Discord et logins GitHub sont obligatoires. Le jeton de service doit contenir au moins 32 caractères. Les IDs de guild et de canaux seront nécessaires avec les fonctionnalités correspondantes. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` et ne lit pas le contenu des messages.
 
 Pour appliquer la migration SQLite avant le démarrage :
 
 ```sh
-dotnet run --project src/RustkinsDiscordBot -- --migrate
+dotnet run --project src/RustkinsDiscordBot.Api --no-launch-profile -- --migrate
 ```
 
-La connexion SQLite vaut `Data Source=bot.db` en développement. Le processus de service ne modifie pas le schéma : `/health/ready` renvoie 503 tant que la migration n'a pas été appliquée. `/health/live` vérifie seulement le processus. `/internal/status` est un point de contrôle D0 et exige `Authorization: Bearer <InternalApi__ServiceToken>` ; les routes métier seront ajoutées en D2.
+La connexion SQLite vaut `Data Source=bot.db` en développement. Le processus de service ne modifie pas le schéma : `/health/ready` renvoie 503 tant que la migration n'a pas été appliquée. `/health/live` vérifie seulement le processus. `/internal/status` est un point de contrôle D0 et exige `Authorization: Bearer <InternalApi__ServiceToken>` ; les routes métier seront ajoutées avec leurs jalons. OpenAPI et Scalar sont accessibles en environnement de développement.
 
 ## Déploiement
 
