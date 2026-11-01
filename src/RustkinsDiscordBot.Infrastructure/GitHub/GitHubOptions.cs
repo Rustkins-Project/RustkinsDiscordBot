@@ -1,4 +1,4 @@
-namespace RustkinsDiscordBot.Infrastructure.PullRequests;
+namespace RustkinsDiscordBot.Infrastructure.GitHub;
 
 public sealed class GitHubOptions
 {

@@ -6,14 +6,18 @@ using Microsoft.Extensions.Options;
 using NetCord.Gateway;
 using NetCord.Hosting.Gateway;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Api.ContinuousIntegration;
 using RustkinsDiscordBot.Api.Http;
 using RustkinsDiscordBot.Api.PullRequests;
 using RustkinsDiscordBot.Api.Questions;
 using RustkinsDiscordBot.Api.Security;
 using RustkinsDiscordBot.Application;
+using RustkinsDiscordBot.Application.ContinuousIntegration;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Infrastructure;
+using RustkinsDiscordBot.Infrastructure.ContinuousIntegration;
+using RustkinsDiscordBot.Infrastructure.GitHub;
 using RustkinsDiscordBot.Infrastructure.PullRequests;
 using RustkinsDiscordBot.Infrastructure.Questions;
 using Scalar.AspNetCore;
@@ -38,8 +42,9 @@ builder
             !string.IsNullOrWhiteSpace(options.BotToken)
             && options.GuildId > 0
             && options.Channels.PullRequests > 0
-            && options.Channels.AgentQuestions > 0,
-        "Discord bot token, guild, pull request and question channels are required."
+            && options.Channels.AgentQuestions > 0
+            && options.Channels.CiAlerts > 0,
+        "Discord bot token, guild, pull request, question and CI alert channels are required."
     )
     .ValidateOnStart();
 builder
@@ -98,18 +103,24 @@ builder.Services.AddDbContext<BotDbContext>(
 );
 builder.Services.AddScoped<IPullRequestStore, SqlitePullRequestStore>();
 builder.Services.AddScoped<IQuestionStore, SqliteQuestionStore>();
+builder.Services.AddScoped<IWorkflowStore, SqliteWorkflowStore>();
 builder.Services.AddScoped<QuestionWorkflow>();
+builder.Services.AddScoped<WorkflowCoordinator>();
 builder.Services.AddScoped<PullRequestCoordinator>();
 builder.Services.AddScoped<IPullRequestMessages, DiscordPullRequestMessages>();
 builder.Services.AddScoped<IQuestionMessages, DiscordQuestionMessages>();
+builder.Services.AddScoped<IWorkflowMessages, DiscordWorkflowMessages>();
+builder.Services.AddScoped<IWorkflowJobs, GitHubWorkflowJobs>();
 builder.Services.AddHostedService<QuestionWorker>();
+builder.Services.AddHostedService<WorkflowWorker>();
 builder.Services.AddHostedService<QuestionCommandRegistrar>();
 builder.Services.AddGatewayHandler<AnswerInteractionHandler>();
-builder.Services.AddHttpClient<IPullRequestSource, GitHubPullRequestSource>(client =>
+builder.Services.AddHttpClient<GitHubApiClient>(client =>
 {
     client.BaseAddress = new Uri("https://api.github.com/");
     client.DefaultRequestHeaders.UserAgent.ParseAdd("RustkinsDiscordBot/1.0");
 });
+builder.Services.AddScoped<IPullRequestSource, GitHubPullRequestSource>();
 builder.Services.AddHostedService<PullRequestWorker>();
 builder.Services.AddDiscordGateway(
     (options, services) =>

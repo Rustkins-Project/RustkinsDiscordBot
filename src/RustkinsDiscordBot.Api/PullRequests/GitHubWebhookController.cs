@@ -4,8 +4,10 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
+using RustkinsDiscordBot.Application.ContinuousIntegration;
 using RustkinsDiscordBot.Application.PullRequests;
-using RustkinsDiscordBot.Infrastructure.PullRequests;
+using RustkinsDiscordBot.Domain.ContinuousIntegration;
+using RustkinsDiscordBot.Infrastructure.GitHub;
 
 namespace RustkinsDiscordBot.Api.PullRequests;
 
@@ -14,7 +16,8 @@ namespace RustkinsDiscordBot.Api.PullRequests;
 [Route("webhooks/github")]
 public sealed class GitHubWebhookController(
     IOptions<GitHubOptions> options,
-    IPullRequestStore store
+    IPullRequestStore store,
+    IWorkflowStore workflowStore
 ) : ControllerBase
 {
     private const int MaxBodyBytes = 1024 * 1024;
@@ -46,6 +49,7 @@ public sealed class GitHubWebhookController(
                 or "pull_request_review_comment"
                 or "check_run"
                 or "check_suite"
+                or "workflow_run"
             )
         )
             return NoContent();
@@ -78,6 +82,55 @@ public sealed class GitHubWebhookController(
                 )
                     return NoContent();
                 repoId = repository.GetProperty("id").GetInt64();
+                if (eventName == "workflow_run")
+                {
+                    if (root.GetProperty("action").GetString() != "completed")
+                        return NoContent();
+                    var workflow = root.GetProperty("workflow_run");
+                    var conclusion = workflow.GetProperty("conclusion").GetString();
+                    if (conclusion is not ("failure" or "success" or "cancelled"))
+                        return NoContent();
+                    var branch = workflow.GetProperty("head_branch").GetString();
+                    int? prNumber = null;
+                    if (
+                        workflow.TryGetProperty("pull_requests", out var pullRequests)
+                        && pullRequests.ValueKind == JsonValueKind.Array
+                        && pullRequests.GetArrayLength() > 0
+                    )
+                        prNumber = pullRequests[0].GetProperty("number").GetInt32();
+                    if (string.IsNullOrWhiteSpace(branch) && prNumber is null)
+                        return BadRequest();
+                    var runNumber = workflow.GetProperty("run_number").GetInt32();
+                    var attempt = workflow.GetProperty("run_attempt").GetInt32();
+                    var runId = workflow.GetProperty("id").GetInt64();
+                    var workflowId = workflow.GetProperty("workflow_id").GetInt64();
+                    if (runNumber <= 0 || attempt <= 0 || runId <= 0 || workflowId <= 0)
+                        return BadRequest();
+                    var refKey = prNumber is int number ? $"pr:{number}" : $"branch:{branch}";
+                    var refLabel = prNumber is int associatedPr
+                        ? $"PR #{associatedPr}" + (branch is null ? "" : $" · {branch}")
+                        : branch!;
+                    var run = new WorkflowRun(
+                        repoId,
+                        repoName,
+                        workflowId,
+                        workflow.GetProperty("name").GetString() ?? "Workflow",
+                        refKey,
+                        refLabel,
+                        runId,
+                        runNumber,
+                        attempt,
+                        conclusion,
+                        workflow.GetProperty("head_sha").GetString() ?? "",
+                        workflow.GetProperty("html_url").GetString() ?? ""
+                    );
+                    var addedWorkflow = await workflowStore.EnqueueAsync(
+                        deliveryId,
+                        run,
+                        cancellationToken
+                    );
+                    return addedWorkflow ? Accepted() : Ok();
+                }
                 if (eventName == "issue_comment")
                 {
                     if (!root.GetProperty("issue").TryGetProperty("pull_request", out _))
