@@ -1,0 +1,113 @@
+using Microsoft.Extensions.Options;
+using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Application.Monitoring;
+using RustkinsDiscordBot.Infrastructure.GitHub;
+
+namespace RustkinsDiscordBot.Api.Monitoring;
+
+public sealed class MonitoringWorker(
+    IServiceScopeFactory scopes,
+    IOptions<MonitoringOptions> monitoring,
+    IOptions<GitHubOptions> github,
+    ILogger<MonitoringWorker> logger
+) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(
+            TimeSpan.FromMinutes(monitoring.Value.RunnerPollMinutes)
+        );
+        try
+        {
+            do
+            {
+                try
+                {
+                    await ProcessAsync(stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception exception)
+                {
+                    logger.LogError(exception, "GitHub monitoring cycle failed");
+                }
+            } while (await timer.WaitForNextTickAsync(stoppingToken));
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+    }
+
+    public async Task ProcessAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var source = scope.ServiceProvider.GetRequiredService<IGitHubMonitoringSource>();
+        var coordinator = scope.ServiceProvider.GetRequiredService<MonitoringCoordinator>();
+        var store = scope.ServiceProvider.GetRequiredService<IInfrastructureStore>();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var target in monitoring.Value.Runners)
+            try
+            {
+                var runner = await source.GetRunnerAsync(
+                    target.Organization,
+                    target.Id,
+                    cancellationToken
+                );
+                await coordinator.ObserveRunnerAsync(
+                    runner,
+                    now,
+                    monitoring.Value.RunnerOfflineConsecutiveChecks,
+                    cancellationToken
+                );
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(
+                    exception,
+                    "Runner observation failed for {Organization}/{RunnerId}",
+                    target.Organization,
+                    target.Id
+                );
+            }
+        foreach (var repository in github.Value.AllowedRepositories)
+            try
+            {
+                var jobs = await source.GetQueuedJobsAsync(repository, cancellationToken);
+                await coordinator.ObserveJobsAsync(
+                    repository,
+                    jobs,
+                    now,
+                    TimeSpan.FromMinutes(monitoring.Value.QueuedJobThresholdMinutes),
+                    monitoring.Value.NotifyQueuedJobResolution,
+                    cancellationToken
+                );
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(
+                    exception,
+                    "Queued job observation failed for {Repository}",
+                    repository
+                );
+            }
+        foreach (var notification in await store.GetDueNotificationsAsync(now, cancellationToken))
+            try
+            {
+                await coordinator.SendAsync(notification, cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(
+                    exception,
+                    "Infrastructure notification failed for {NotificationId}",
+                    notification.Id
+                );
+                await store.FailAsync(
+                    notification.Id,
+                    now,
+                    exception.GetType().Name,
+                    cancellationToken
+                );
+            }
+    }
+}
