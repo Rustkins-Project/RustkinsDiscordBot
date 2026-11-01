@@ -49,6 +49,35 @@ public sealed class MonitoringTests
     }
 
     [Fact]
+    public async Task Runner_NewOfflineEpisode_CancelsUnsentRecoveryRetry()
+    {
+        using var database = new Database();
+        await database.MigrateAsync();
+        var runner = new MonitoredRunner("Rustkins", 17, "build-1", false);
+        await database.ObserveRunnerAsync(runner, Start);
+        await database.ObserveRunnerAsync(runner, Start.AddMinutes(5));
+        var alert = Assert.Single(await database.PendingAsync(Start.AddMinutes(5)));
+        await database.CompleteAsync(alert.Id);
+        await database.ObserveRunnerAsync(runner with { Online = true }, Start.AddMinutes(10));
+        var recovery = Assert.Single(await database.PendingAsync(Start.AddMinutes(10)));
+        await database.FailAsync(recovery.Id, Start.AddMinutes(10));
+
+        await database.ObserveRunnerAsync(runner, Start.AddMinutes(15));
+        Assert.Empty(await database.PendingAsync(Start.AddMinutes(15)));
+        await using (var db = database.Context())
+            Assert.Equal(
+                "cancelled",
+                (await db.InfrastructureNotifications.FindAsync(recovery.Id))?.State
+            );
+
+        await database.ObserveRunnerAsync(runner, Start.AddMinutes(20));
+        Assert.Equal(
+            "runner-offline",
+            Assert.Single(await database.PendingAsync(Start.AddMinutes(20))).Kind
+        );
+    }
+
+    [Fact]
     public async Task QueuedJob_AlertsOncePerEpisodeAndCanReportResolution()
     {
         using var database = new Database();
@@ -98,6 +127,32 @@ public sealed class MonitoringTests
             "job-queued",
             Assert.Single(await database.PendingAsync(Start.AddMinutes(50))).Kind
         );
+    }
+
+    [Fact]
+    public async Task QueuedJob_RequeueCancelsUnsentResolution()
+    {
+        using var database = new Database();
+        await database.MigrateAsync();
+        var job = new QueuedJob(
+            81,
+            "Rustkins/bot",
+            "build",
+            "https://github.com/Rustkins/bot/actions/runs/8/job/81"
+        );
+        await database.ObserveJobsAsync([job], Start);
+        await database.ObserveJobsAsync([job], Start.AddMinutes(20));
+        var alert = Assert.Single(await database.PendingAsync(Start.AddMinutes(20)));
+        await database.CompleteAsync(alert.Id);
+        await database.ObserveJobsAsync([], Start.AddMinutes(25), true);
+        var resolution = Assert.Single(await database.PendingAsync(Start.AddMinutes(25)));
+        await database.ObserveJobsAsync([job], Start.AddMinutes(30), true);
+        await using var db = database.Context();
+        Assert.Equal(
+            "cancelled",
+            (await db.InfrastructureNotifications.FindAsync(resolution.Id))?.State
+        );
+        Assert.Empty(await database.PendingAsync(Start.AddMinutes(30)));
     }
 
     [Fact]
@@ -228,6 +283,17 @@ public sealed class MonitoringTests
         {
             await using var db = Context();
             await new SqliteInfrastructureStore(db).CompleteAsync(id, default);
+        }
+
+        public async Task FailAsync(Guid id, DateTimeOffset now)
+        {
+            await using var db = Context();
+            await new SqliteInfrastructureStore(db).FailAsync(
+                id,
+                now,
+                "HttpRequestException",
+                default
+            );
         }
 
         public void Dispose()

@@ -55,6 +55,15 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
         {
             if (!row.Offline)
             {
+                var recovery = await db.InfrastructureNotifications.SingleOrDefaultAsync(
+                    notification =>
+                        notification.Subject == subject
+                        && notification.Episode == row.Episode
+                        && notification.Kind == "runner-online",
+                    cancellationToken
+                );
+                if (recovery is not null && recovery.State is "pending" or "failed")
+                    recovery.State = "cancelled";
                 row.Offline = true;
                 row.Episode++;
                 row.ConsecutiveOffline = 0;
@@ -131,6 +140,15 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
             }
             else if (!row.Active)
             {
+                var resolution = await db.InfrastructureNotifications.SingleOrDefaultAsync(
+                    notification =>
+                        notification.Subject == JobSubject(repository, job.Id)
+                        && notification.Episode == row.Episode
+                        && notification.Kind == "job-resolved",
+                    cancellationToken
+                );
+                if (resolution is not null && resolution.State is "pending" or "failed")
+                    resolution.State = "cancelled";
                 row.Active = true;
                 row.Episode++;
                 row.FirstSeenAt = now;
