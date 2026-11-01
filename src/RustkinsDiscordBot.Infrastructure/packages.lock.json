@@ -342,6 +342,15 @@
           "System.Composition.Hosting": "9.0.0",
           "System.Composition.Runtime": "9.0.0"
         }
+      },
+      "rustkinsdiscordbot.application": {
+        "type": "Project",
+        "dependencies": {
+          "RustkinsDiscordBot.Domain": "[1.0.0, )"
+        }
+      },
+      "rustkinsdiscordbot.domain": {
+        "type": "Project"
       }
     }
   }

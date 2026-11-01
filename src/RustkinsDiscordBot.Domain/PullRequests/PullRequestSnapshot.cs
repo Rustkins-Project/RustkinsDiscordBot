@@ -1,0 +1,22 @@
+namespace RustkinsDiscordBot.Domain.PullRequests;
+
+public sealed record PullRequestSnapshot(
+    long RepositoryId,
+    string Repository,
+    int Number,
+    string Title,
+    string Author,
+    string? Description,
+    string Url,
+    string Head,
+    string Base,
+    string HeadSha,
+    string State,
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<string> RequestedReviewers,
+    int CommentCount,
+    int ReviewEventCount,
+    IReadOnlyList<string> Approvers,
+    IReadOnlyList<string> ChangesRequestedBy,
+    string Checks
+);
