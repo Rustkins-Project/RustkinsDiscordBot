@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Application.PullRequests;
+using RustkinsDiscordBot.Infrastructure.GitHub;
 using RustkinsDiscordBot.Infrastructure.PullRequests;
 
 namespace RustkinsDiscordBot.Tests;
@@ -24,14 +25,16 @@ public sealed class GitHubPullRequestSourceTests
                 BaseAddress = new Uri("https://api.github.com/"),
             };
             var source = new GitHubPullRequestSource(
-                client,
-                Options.Create(
-                    new GitHubOptions
-                    {
-                        AppId = 1,
-                        InstallationId = 2,
-                        PrivateKeyPath = keyPath,
-                    }
+                new GitHubApiClient(
+                    client,
+                    Options.Create(
+                        new GitHubOptions
+                        {
+                            AppId = 1,
+                            InstallationId = 2,
+                            PrivateKeyPath = keyPath,
+                        }
+                    )
                 )
             );
             var snapshot = await source.GetAsync(
