@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -118,7 +120,62 @@ public sealed class FoundationTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
         using var secondScope = fixture.Factory.Services.CreateScope();
         var secondDb = secondScope.ServiceProvider.GetRequiredService<BotDbContext>();
-        Assert.Single(await secondDb.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(2, (await secondDb.Database.GetAppliedMigrationsAsync()).Count());
+    }
+
+    [Fact]
+    public async Task GitHubWebhook_RequiresSignatureAndDeduplicatesDelivery()
+    {
+        using var fixture = new TestHost();
+        using var client = fixture.Factory.CreateClient();
+        using (var dependencies = fixture.Factory.Services.CreateScope())
+            Assert.NotNull(
+                dependencies.ServiceProvider.GetRequiredService<RustkinsDiscordBot.Application.PullRequests.IPullRequestMessages>()
+            );
+        using (var scope = fixture.Factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<BotDbContext>().Database.MigrateAsync();
+        const string payload = """
+            {"repository":{"id":42,"full_name":"Rustkins/bot"},"pull_request":{"number":7}}
+            """;
+        using (
+            var invalid = Request(
+                payload,
+                "sha256=0000000000000000000000000000000000000000000000000000000000000000"
+            )
+        )
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(invalid)).StatusCode);
+        var signature =
+            "sha256="
+            + Convert
+                .ToHexString(
+                    HMACSHA256.HashData(
+                        Encoding.UTF8.GetBytes("test-webhook-secret"),
+                        Encoding.UTF8.GetBytes(payload)
+                    )
+                )
+                .ToLowerInvariant();
+        using (var first = Request(payload, signature))
+            Assert.Equal(HttpStatusCode.Accepted, (await client.SendAsync(first)).StatusCode);
+        using (var duplicate = Request(payload, signature))
+            Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(duplicate)).StatusCode);
+        using var scopeAfter = fixture.Factory.Services.CreateScope();
+        Assert.Single(
+            await scopeAfter
+                .ServiceProvider.GetRequiredService<BotDbContext>()
+                .GitHubDeliveries.ToListAsync()
+        );
+
+        static HttpRequestMessage Request(string body, string signature)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/webhooks/github")
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Add("X-Hub-Signature-256", signature);
+            request.Headers.Add("X-GitHub-Event", "pull_request");
+            request.Headers.Add("X-GitHub-Delivery", "19e57558-8b7d-46a0-9369-d91c7b583426");
+            return request;
+        }
     }
 
     private static IEnumerable<KeyValuePair<string, string?>> TestConfiguration(
@@ -131,6 +188,13 @@ public sealed class FoundationTests
                 "MTIzNDU2Nzg5MDEyMzQ1Njc4.MTIzNDU2.abcdefghijklmnopqrstuvwxyz0123456789",
             ["Discord:EnableGateway"] = "false",
             ["InternalApi:ServiceToken"] = ServiceToken,
+            ["GitHub:AppId"] = "1",
+            ["GitHub:InstallationId"] = "1",
+            ["GitHub:PrivateKeyPath"] = "test.pem",
+            ["GitHub:WebhookSecret"] = "test-webhook-secret",
+            ["GitHub:AllowedRepositories:0"] = "Rustkins/bot",
+            ["Discord:Channels:PullRequests"] = "123",
+            ["Discord:GuildId"] = "456",
             ["Team:Users:0:DiscordId"] = "200",
             ["Team:Users:0:GitHubLogin"] = "alice",
             ["Team:Users:1:DiscordId"] = "201",
@@ -168,6 +232,12 @@ public sealed class FoundationTests
                             == "NetCord.Hosting.Gateway.GatewayClientHostedService"
                     );
                     services.Remove(gateway);
+                    var worker = services.Single(descriptor =>
+                        descriptor.ServiceType == typeof(IHostedService)
+                        && descriptor.ImplementationType
+                            == typeof(RustkinsDiscordBot.Api.PullRequests.PullRequestWorker)
+                    );
+                    services.Remove(worker);
                 });
             });
         }

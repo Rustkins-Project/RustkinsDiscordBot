@@ -28,6 +28,12 @@ Les dépendances compilées sont `Api -> Application + Infrastructure` et `Appli
 - La commande `--migrate` applique les migrations dans une étape de déploiement séparée. Le démarrage normal ne modifie pas le schéma.
 - Le Gateway utilise seulement l'intent `Guilds` en D0. Les autres intents et interactions seront ajoutés avec leurs fonctionnalités.
 
+## D1 — Pull requests
+
+Le contrôleur HTTP valide la signature et convertit l'événement en clé de PR ; il ne décide pas du contenu Discord. `PullRequestCoordinator` dans Application relit la source GitHub, formate l'état à publier et applique les règles de rappel. Les interfaces dont il a besoin vivent dans Application. Infrastructure implémente la lecture GitHub App et le stockage SQLite ; l'adaptateur Discord NetCord est hébergé dans API avec la composition du bot.
+
+Une livraison GitHub est insérée dans SQLite avant la réponse HTTP. Le worker traite les livraisons en attente et les rappels réservés, avec cinq tentatives au maximum. `TrackedPr` garde le message Discord à modifier et les compteurs de rappel ; les webhooks n'effacent pas ces compteurs. Un marqueur dans le message permet de retrouver un envoi réussi avant la persistance de son ID. Les états affichés sont des observations GitHub, sans règle d'approbation propre au bot.
+
 ## Règle pour les jalons suivants
 
-Un nouveau flux commence par un cas d'usage dans Application, avec ses entrées, sorties et dépendances nécessaires. Domain reçoit ses invariants métier ; Infrastructure implémente les accès SQLite/GitHub/Discord ; API adapte HTTP ou Gateway. Les livraisons GitHub et les publications Discord qui doivent survivre à un redémarrage utiliseront une opération durable enregistrée dans la même transaction que l'état local, avec reprise et déduplication. Les traitements périodiques seront ajoutés lorsqu'un jalon les exige. MediatR, validation de commandes et workers dédiés seront introduits avec ces flux, sans couches vides dans D0.
+Un nouveau flux commence par un cas d'usage dans Application, avec ses entrées, sorties et dépendances nécessaires. Domain reçoit ses invariants métier ; Infrastructure implémente les accès SQLite/GitHub/Discord ; API adapte HTTP ou Gateway. Les livraisons GitHub et les publications Discord qui doivent survivre à un redémarrage utiliseront une opération durable enregistrée dans la même transaction que l'état local, avec reprise et déduplication. Les traitements périodiques seront ajoutés lorsqu'un jalon les exige. Les bibliothèques de médiation et de validation seront introduites seulement si les cas d'usage en tirent une valeur concrète.
