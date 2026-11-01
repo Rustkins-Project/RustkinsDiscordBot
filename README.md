@@ -1,6 +1,6 @@
 # RustkinsDiscordBot
 
-Bot Discord interne de l'équipe Rustkins, indépendant du produit CI/CD Rustkins. Le [cahier des charges](docs/01-cahier-des-charges.md) définit les jalons D0 à D4 ; l'[architecture](docs/02-architecture.md) décrit les frontières Domain / Application / Infrastructure / API. Le dépôt implémente D0 (socle .NET 10, NetCord, SQLite, API interne, Docker), D1 (suivi des PR GitHub et rappels) et D2 (questions des clients IA et validation Discord).
+Bot Discord interne de l'équipe Rustkins, indépendant du produit CI/CD Rustkins. Le [cahier des charges](docs/01-cahier-des-charges.md) définit les jalons D0 à D4 ; l'[architecture](docs/02-architecture.md) décrit les frontières Domain / Application / Infrastructure / API. Le dépôt implémente D0 (socle .NET 10, NetCord, SQLite, API interne, Docker), D1 (suivi des PR GitHub et rappels), D2 (questions des clients IA et validation Discord) et D3 (alertes GitHub Actions).
 
 ## Jalon D1 : suivi des pull requests
 
@@ -30,6 +30,12 @@ Un agent crée une question par `POST /internal/questions` avec `Authorization: 
 
 Dans le thread Discord, un membre de l'équipe sélectionne un message et utilise la commande contextuelle « Valider comme réponse ». Le bot vérifie son ID Discord, le thread et la question en attente, puis conserve le texte exact du message sélectionné. Une discussion ordinaire ne valide rien. Le traitement différé et les notifications reprennent après redémarrage ; consulter les logs si les cinq tentatives de publication échouent.
 
+## Jalon D3 : alertes GitHub Actions
+
+Accorder à la GitHub App la permission **Actions: Read** et activer l'événement webhook `workflow_run`. Renseigner `DISCORD_CI_ALERTS_CHANNEL_ID` dans `.env` avec l'ID du canal Discord dédié. Le bot accepte uniquement `workflow_run.completed` des dépôts autorisés. Pour un échec, il récupère les noms des jobs de la tentative exacte et publie le dépôt, le workflow, la branche ou PR, le SHA court, le statut et le lien GitHub Actions. Si les noms des jobs sont indisponibles, l'alerte part sans eux. Le bot ne demande ni ne publie les logs des jobs.
+
+SQLite conserve la dernière tentative traitée par dépôt, workflow et branche ou PR. Un succès ordinaire reste silencieux ; un succès après un échec annoncé produit une seule notification de rétablissement. Les livraisons dupliquées, les tentatives antérieures et les événements `cancelled` ne créent pas de fausse transition. Les envois Discord sont repris après redémarrage avec au plus cinq tentatives et un marqueur de déduplication.
+
 ## Développement
 
 Prérequis : SDK .NET 10. Les valeurs de [`.env.example`](.env.example) sont nécessaires pour démarrer le bot avec Discord ; ne pas committer le fichier `.env`.
@@ -42,7 +48,7 @@ dotnet build RustkinsDiscordBot.slnx --no-restore
 dotnet test RustkinsDiscordBot.slnx --no-build
 ```
 
-La configuration utilise les variables d'environnement .NET (`Discord__BotToken`, `Team__Users__*`, `InternalApi__ServiceToken`, `InternalApi__Clients__*`, `ConnectionStrings__BotDb`, `GitHub__*`, `PullRequests__*`). Les trois IDs Discord et logins GitHub, l'ID de guild et les IDs des canaux PR et questions sont obligatoires. Chaque jeton contient au moins 32 caractères. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` ; la commande contextuelle reçoit le message ciblé sans lecture générale des threads.
+La configuration utilise les variables d'environnement .NET (`Discord__BotToken`, `Team__Users__*`, `InternalApi__ServiceToken`, `InternalApi__Clients__*`, `ConnectionStrings__BotDb`, `GitHub__*`, `PullRequests__*`). Les trois IDs Discord et logins GitHub, l'ID de guild et les IDs des canaux PR, questions et alertes CI sont obligatoires. Chaque jeton contient au moins 32 caractères. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` ; la commande contextuelle reçoit le message ciblé sans lecture générale des threads.
 
 Pour appliquer la migration SQLite avant le démarrage :
 
