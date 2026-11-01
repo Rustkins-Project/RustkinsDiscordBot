@@ -8,16 +8,19 @@ using NetCord.Hosting.Gateway;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Api.ContinuousIntegration;
 using RustkinsDiscordBot.Api.Http;
+using RustkinsDiscordBot.Api.Monitoring;
 using RustkinsDiscordBot.Api.PullRequests;
 using RustkinsDiscordBot.Api.Questions;
 using RustkinsDiscordBot.Api.Security;
 using RustkinsDiscordBot.Application;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
+using RustkinsDiscordBot.Application.Monitoring;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.ContinuousIntegration;
 using RustkinsDiscordBot.Infrastructure.GitHub;
+using RustkinsDiscordBot.Infrastructure.Monitoring;
 using RustkinsDiscordBot.Infrastructure.PullRequests;
 using RustkinsDiscordBot.Infrastructure.Questions;
 using Scalar.AspNetCore;
@@ -43,8 +46,9 @@ builder
             && options.GuildId > 0
             && options.Channels.PullRequests > 0
             && options.Channels.AgentQuestions > 0
-            && options.Channels.CiAlerts > 0,
-        "Discord bot token, guild, pull request, question and CI alert channels are required."
+            && options.Channels.CiAlerts > 0
+            && options.Channels.Infrastructure > 0,
+        "Discord bot token, guild, pull request, question, CI and infrastructure channels are required."
     )
     .ValidateOnStart();
 builder
@@ -67,6 +71,28 @@ builder
     )
     .ValidateOnStart();
 builder.Services.AddOptions<TeamOptions>().BindConfiguration(TeamOptions.SectionName);
+builder
+    .Services.AddOptions<MonitoringOptions>()
+    .BindConfiguration(MonitoringOptions.SectionName)
+    .Validate(
+        options =>
+            options.RunnerPollMinutes > 0
+            && options.RunnerOfflineConsecutiveChecks > 0
+            && options.QueuedJobThresholdMinutes > 0
+            && options.Runners.All(runner =>
+                runner.Id > 0
+                && !string.IsNullOrWhiteSpace(runner.Organization)
+                && runner.Organization.All(character =>
+                    char.IsAsciiLetterOrDigit(character) || character == '-'
+                )
+            )
+            && options
+                .Runners.Select(runner => $"{runner.Organization.ToUpperInvariant()}:{runner.Id}")
+                .Distinct(StringComparer.Ordinal)
+                .Count() == options.Runners.Count,
+        "GitHub monitoring configuration is invalid."
+    )
+    .ValidateOnStart();
 builder
     .Services.AddOptions<GitHubOptions>()
     .BindConfiguration(GitHubOptions.SectionName)
@@ -104,6 +130,10 @@ builder.Services.AddDbContext<BotDbContext>(
 builder.Services.AddScoped<IPullRequestStore, SqlitePullRequestStore>();
 builder.Services.AddScoped<IQuestionStore, SqliteQuestionStore>();
 builder.Services.AddScoped<IWorkflowStore, SqliteWorkflowStore>();
+builder.Services.AddScoped<IInfrastructureStore, SqliteInfrastructureStore>();
+builder.Services.AddScoped<IGitHubMonitoringSource, GitHubMonitoringSource>();
+builder.Services.AddScoped<IInfrastructureMessages, DiscordInfrastructureMessages>();
+builder.Services.AddScoped<MonitoringCoordinator>();
 builder.Services.AddScoped<QuestionWorkflow>();
 builder.Services.AddScoped<WorkflowCoordinator>();
 builder.Services.AddScoped<PullRequestCoordinator>();
@@ -113,6 +143,7 @@ builder.Services.AddScoped<IWorkflowMessages, DiscordWorkflowMessages>();
 builder.Services.AddScoped<IWorkflowJobs, GitHubWorkflowJobs>();
 builder.Services.AddHostedService<QuestionWorker>();
 builder.Services.AddHostedService<WorkflowWorker>();
+builder.Services.AddHostedService<MonitoringWorker>();
 builder.Services.AddHostedService<QuestionCommandRegistrar>();
 builder.Services.AddGatewayHandler<AnswerInteractionHandler>();
 builder.Services.AddHttpClient<GitHubApiClient>(client =>

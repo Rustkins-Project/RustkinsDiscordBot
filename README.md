@@ -1,6 +1,6 @@
 # RustkinsDiscordBot
 
-Bot Discord interne de l'équipe Rustkins, indépendant du produit CI/CD Rustkins. Le [cahier des charges](docs/01-cahier-des-charges.md) définit les jalons D0 à D4 ; l'[architecture](docs/02-architecture.md) décrit les frontières Domain / Application / Infrastructure / API. Le dépôt implémente D0 (socle .NET 10, NetCord, SQLite, API interne, Docker), D1 (suivi des PR GitHub et rappels), D2 (questions des clients IA et validation Discord) et D3 (alertes GitHub Actions).
+Bot Discord interne de l'équipe Rustkins, indépendant du produit CI/CD Rustkins. Le [cahier des charges](docs/01-cahier-des-charges.md) définit les jalons D0 à D4 ; l'[architecture](docs/02-architecture.md) décrit les frontières Domain / Application / Infrastructure / API. Le dépôt implémente D0 (socle .NET 10, NetCord, SQLite, API interne, Docker), D1 (suivi des PR GitHub et rappels), D2 (questions des clients IA et validation Discord), D3 (alertes GitHub Actions) et D4 (monitoring GitHub Actions).
 
 ## Jalon D1 : suivi des pull requests
 
@@ -36,6 +36,12 @@ Accorder à la GitHub App la permission **Actions: Read** et activer l'événeme
 
 SQLite conserve la dernière tentative traitée par dépôt, workflow et branche ou PR. Un succès ordinaire reste silencieux ; un succès après un échec annoncé produit une seule notification de rétablissement. Les livraisons dupliquées, les tentatives antérieures et les événements `cancelled` ne créent pas de fausse transition. Les envois Discord sont repris après redémarrage avec au plus cinq tentatives et un marqueur de déduplication.
 
+## Jalon D4 : monitoring GitHub Actions
+
+Renseigner `DISCORD_INFRASTRUCTURE_CHANNEL_ID`, `MONITORING_RUNNER_0_ORGANIZATION` et `MONITORING_RUNNER_0_ID` dans `.env`. Le runner est identifié par son ID GitHub dans l'organisation ; d'autres runners peuvent être ajoutés avec `Monitoring__Runners__1__Organization` et `Monitoring__Runners__1__Id`. La GitHub App doit disposer de la permission d'organisation **Self-hosted runners: Read** pour consulter les runners configurés. Le suivi des jobs utilise la permission de dépôt **Actions: Read** déjà nécessaire à D3 et ne concerne que `GitHub__AllowedRepositories`.
+
+Le bot sonde GitHub toutes les `MONITORING_RUNNER_POLL_MINUTES` minutes (5 par défaut). Il annonce un runner après `MONITORING_RUNNER_OFFLINE_CONSECUTIVE_CHECKS` observations `offline` consécutives (2 par défaut), puis son retour `online` si l'alerte a été publiée. Un job `queued` est annoncé après `MONITORING_QUEUED_JOB_THRESHOLD_MINUTES` minutes observées (20 par défaut). L'API des jobs ne fournit pas de date de mise en attente fiable : le compteur commence à la première observation par le bot et survit aux redémarrages. Une notification de résolution du job est possible avec `MONITORING_NOTIFY_QUEUED_JOB_RESOLUTION=true` (désactivée par défaut). Les états et notifications sont conservés dans SQLite ; les messages Discord ont un marqueur de reprise, avec cinq tentatives au maximum. Une erreur de lecture GitHub n'est pas traitée comme un retour à la normale.
+
 ## Développement
 
 Prérequis : SDK .NET 10. Les valeurs de [`.env.example`](.env.example) sont nécessaires pour démarrer le bot avec Discord ; ne pas committer le fichier `.env`.
@@ -48,7 +54,7 @@ dotnet build RustkinsDiscordBot.slnx --no-restore
 dotnet test RustkinsDiscordBot.slnx --no-build
 ```
 
-La configuration utilise les variables d'environnement .NET (`Discord__BotToken`, `Team__Users__*`, `InternalApi__ServiceToken`, `InternalApi__Clients__*`, `ConnectionStrings__BotDb`, `GitHub__*`, `PullRequests__*`). Les trois IDs Discord et logins GitHub, l'ID de guild et les IDs des canaux PR, questions et alertes CI sont obligatoires. Chaque jeton contient au moins 32 caractères. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` ; la commande contextuelle reçoit le message ciblé sans lecture générale des threads.
+La configuration utilise les variables d'environnement .NET (`Discord__BotToken`, `Team__Users__*`, `InternalApi__ServiceToken`, `InternalApi__Clients__*`, `ConnectionStrings__BotDb`, `GitHub__*`, `PullRequests__*`, `Monitoring__*`). Les trois IDs Discord et logins GitHub, l'ID de guild et les IDs des canaux PR, questions, alertes CI et infrastructure sont obligatoires. Chaque jeton contient au moins 32 caractères. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` ; la commande contextuelle reçoit le message ciblé sans lecture générale des threads.
 
 Pour appliquer la migration SQLite avant le démarrage :
 

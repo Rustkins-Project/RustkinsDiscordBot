@@ -12,6 +12,10 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
     public DbSet<CiWorkflowStateRow> CiWorkflowStates => Set<CiWorkflowStateRow>();
     public DbSet<CiWorkflowDeliveryRow> CiWorkflowDeliveries => Set<CiWorkflowDeliveryRow>();
     public DbSet<CiNotificationRow> CiNotifications => Set<CiNotificationRow>();
+    public DbSet<MonitoredRunnerRow> MonitoredRunners => Set<MonitoredRunnerRow>();
+    public DbSet<QueuedJobRow> QueuedJobs => Set<QueuedJobRow>();
+    public DbSet<InfrastructureNotificationRow> InfrastructureNotifications =>
+        Set<InfrastructureNotificationRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -56,7 +60,59 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
                 row.Kind,
             })
             .IsUnique();
+        modelBuilder
+            .Entity<MonitoredRunnerRow>()
+            .HasKey(row => new { row.Organization, row.RunnerId });
+        modelBuilder.Entity<QueuedJobRow>().HasKey(row => new { row.Repository, row.JobId });
+        modelBuilder.Entity<InfrastructureNotificationRow>().HasKey(row => row.Id);
+        modelBuilder
+            .Entity<InfrastructureNotificationRow>()
+            .HasIndex(row => new
+            {
+                row.Subject,
+                row.Episode,
+                row.Kind,
+            })
+            .IsUnique();
     }
+}
+
+public sealed class MonitoredRunnerRow
+{
+    public string Organization { get; set; } = "";
+    public long RunnerId { get; set; }
+    public string Name { get; set; } = "";
+    public bool Offline { get; set; }
+    public int ConsecutiveOffline { get; set; }
+    public int Episode { get; set; }
+}
+
+public sealed class QueuedJobRow
+{
+    public string Repository { get; set; } = "";
+    public long JobId { get; set; }
+    public string Name { get; set; } = "";
+    public string Url { get; set; } = "";
+    public DateTimeOffset FirstSeenAt { get; set; }
+    public DateTimeOffset LastSeenAt { get; set; }
+    public bool Active { get; set; }
+    public int Episode { get; set; }
+}
+
+public sealed class InfrastructureNotificationRow
+{
+    public Guid Id { get; set; }
+    public string Subject { get; set; } = "";
+    public int Episode { get; set; }
+    public string Kind { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Url { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset NextAttemptAt { get; set; }
+    public DateTimeOffset? SentAt { get; set; }
+    public int Attempts { get; set; }
+    public string State { get; set; } = "pending";
+    public string? LastError { get; set; }
 }
 
 public sealed class TrackedPrRow

@@ -122,7 +122,7 @@ public sealed class FoundationTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
         using var secondScope = fixture.Factory.Services.CreateScope();
         var secondDb = secondScope.ServiceProvider.GetRequiredService<BotDbContext>();
-        Assert.Equal(4, (await secondDb.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(5, (await secondDb.Database.GetAppliedMigrationsAsync()).Count());
     }
 
     [Fact]
@@ -451,6 +451,7 @@ public sealed class FoundationTests
             ["Discord:Channels:PullRequests"] = "123",
             ["Discord:Channels:AgentQuestions"] = "124",
             ["Discord:Channels:CiAlerts"] = "125",
+            ["Discord:Channels:Infrastructure"] = "126",
             ["Discord:GuildId"] = "456",
             ["Team:Users:0:DiscordId"] = "200",
             ["Team:Users:0:GitHubLogin"] = "alice",
@@ -507,6 +508,12 @@ public sealed class FoundationTests
                             == typeof(RustkinsDiscordBot.Api.ContinuousIntegration.WorkflowWorker)
                     );
                     services.Remove(workflowWorker);
+                    var monitoringWorker = services.Single(descriptor =>
+                        descriptor.ServiceType == typeof(IHostedService)
+                        && descriptor.ImplementationType
+                            == typeof(RustkinsDiscordBot.Api.Monitoring.MonitoringWorker)
+                    );
+                    services.Remove(monitoringWorker);
                 });
             });
         }

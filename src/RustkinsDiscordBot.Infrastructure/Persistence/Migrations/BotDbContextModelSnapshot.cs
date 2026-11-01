@@ -326,6 +326,84 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("GitHubDeliveries");
                 });
 
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.InfrastructureNotificationRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Episode")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Subject", "Episode", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("InfrastructureNotifications");
+                });
+
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.MonitoredRunnerRow", b =>
+                {
+                    b.Property<string>("Organization")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("RunnerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ConsecutiveOffline")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Episode")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Offline")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Organization", "RunnerId");
+
+                    b.ToTable("MonitoredRunners");
+                });
+
             modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.PrReminderRow", b =>
                 {
                     b.Property<long>("RepositoryId")
@@ -382,6 +460,39 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.HasKey("QuestionId");
 
                     b.ToTable("QuestionAnswers");
+                });
+
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.QueuedJobRow", b =>
+                {
+                    b.Property<string>("Repository")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("JobId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Episode")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Repository", "JobId");
+
+                    b.ToTable("QueuedJobs");
                 });
 
             modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.TrackedPrRow", b =>
