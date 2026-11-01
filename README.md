@@ -38,7 +38,7 @@ SQLite conserve la dernière tentative traitée par dépôt, workflow et branche
 
 ## Jalon D4 : monitoring GitHub Actions
 
-Renseigner `DISCORD_INFRASTRUCTURE_CHANNEL_ID`, `MONITORING_RUNNER_0_ORGANIZATION` et `MONITORING_RUNNER_0_ID` dans `.env`. Le runner est identifié par son ID GitHub dans l'organisation ; d'autres runners peuvent être ajoutés avec `Monitoring__Runners__1__Organization` et `Monitoring__Runners__1__Id`. La GitHub App doit disposer de la permission d'organisation **Self-hosted runners: Read** pour consulter les runners configurés. Le suivi des jobs utilise la permission de dépôt **Actions: Read** déjà nécessaire à D3 et ne concerne que `GitHub__AllowedRepositories`.
+Renseigner `DISCORD_INFRASTRUCTURE_CHANNEL_ID` dans `.env`. Le suivi des runners est facultatif : pour en suivre un, ajouter `Monitoring__Runners__0__Organization` et `Monitoring__Runners__0__Id` dans `.env`. Le runner est identifié par son ID GitHub dans l'organisation ; d'autres runners peuvent être ajoutés avec les index `1`, `2`, etc. La GitHub App doit disposer de la permission d'organisation **Self-hosted runners: Read** pour consulter les runners configurés. Le suivi des jobs utilise la permission de dépôt **Actions: Read** déjà nécessaire à D3 et ne concerne que `GitHub__AllowedRepositories`.
 
 Le bot sonde GitHub toutes les `MONITORING_RUNNER_POLL_MINUTES` minutes (5 par défaut). Il annonce un runner après `MONITORING_RUNNER_OFFLINE_CONSECUTIVE_CHECKS` observations `offline` consécutives (2 par défaut), puis son retour `online` si l'alerte a été publiée. Un job `queued` est annoncé après `MONITORING_QUEUED_JOB_THRESHOLD_MINUTES` minutes observées (20 par défaut). L'API des jobs ne fournit pas de date de mise en attente fiable : le compteur commence à la première observation par le bot et survit aux redémarrages. Une notification de résolution du job est possible avec `MONITORING_NOTIFY_QUEUED_JOB_RESOLUTION=true` (désactivée par défaut). Les états et notifications sont conservés dans SQLite ; les messages Discord ont un marqueur de reprise, avec cinq tentatives au maximum. Une erreur de lecture GitHub n'est pas traitée comme un retour à la normale.
 
@@ -71,6 +71,21 @@ La connexion SQLite vaut `Data Source=bot.db` en développement. Le processus de
 ## Déploiement
 
 Renseigner `.env` à partir de `.env.example`, puis lancer `docker compose up --build -d`. Le service `migrate` applique les migrations avant le démarrage du bot. Le volume nommé `bot-data` conserve SQLite. Le port HTTP n'est publié que sur `127.0.0.1:8080` pour le proxy local. Configurer le proxy pour exposer `/webhooks/github` en HTTPS et pour réserver `/internal/*` au réseau interne/VPN des clients IA. Les canaux Discord sont créés manuellement.
+
+### Essai local sur un serveur Discord de test
+
+Créer une application Discord dédiée, l'installer sur le serveur de test et lui donner accès aux quatre canaux configurés (PR, questions, alertes CI, infrastructure). Créer une GitHub App de test, l'installer sur le seul dépôt à suivre, puis renseigner les permissions et événements indiqués dans les sections D1 et D3. Le suivi d'un runner d'organisation est facultatif. Copier `.env.example` vers `.env`, remplir les valeurs vides et indiquer dans `GITHUB_PRIVATE_KEY_FILE` le chemin absolu du fichier PEM téléchargé. Les trois membres configurés doivent avoir des IDs Discord et logins GitHub distincts ; le login du client IA doit être celui de l'un d'eux. Garder `.env` et le PEM hors de Git.
+
+```powershell
+Copy-Item .env.example .env
+# Renseigner .env avant de continuer.
+docker compose up --build -d
+docker compose ps
+Invoke-RestMethod http://127.0.0.1:8080/health/ready
+docker compose logs --tail 100 bot
+```
+
+Pour recevoir les webhooks GitHub sur ce poste, configurer l'URL webhook de la GitHub App avec un relais HTTPS de test qui transmet les requêtes, leurs en-têtes et leur corps vers `http://127.0.0.1:8080/webhooks/github`. Seul ce chemin doit être relayé ; l'API interne reste accessible localement. Arrêter l'essai avec `docker compose down` ; le volume SQLite est conservé.
 
 La CI vérifie le formatage CSharpier, le build sans avertissement, les tests, la synchronisation du modèle EF avec la migration, l'application de la migration et la construction Docker. Les logs sont émis en JSON.
 

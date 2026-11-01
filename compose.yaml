@@ -10,6 +10,7 @@ services:
 
   bot:
     build: .
+    env_file: .env
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -24,8 +25,6 @@ services:
       Discord__Channels__AgentQuestions: ${DISCORD_AGENT_QUESTIONS_CHANNEL_ID:?required}
       Discord__Channels__CiAlerts: ${DISCORD_CI_ALERTS_CHANNEL_ID:?required}
       Discord__Channels__Infrastructure: ${DISCORD_INFRASTRUCTURE_CHANNEL_ID:?required}
-      Monitoring__Runners__0__Organization: ${MONITORING_RUNNER_0_ORGANIZATION:?required}
-      Monitoring__Runners__0__Id: ${MONITORING_RUNNER_0_ID:?required}
       Monitoring__RunnerPollMinutes: ${MONITORING_RUNNER_POLL_MINUTES:-5}
       Monitoring__RunnerOfflineConsecutiveChecks: ${MONITORING_RUNNER_OFFLINE_CONSECUTIVE_CHECKS:-2}
       Monitoring__QueuedJobThresholdMinutes: ${MONITORING_QUEUED_JOB_THRESHOLD_MINUTES:-20}
