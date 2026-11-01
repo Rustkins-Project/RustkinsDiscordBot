@@ -50,6 +50,10 @@ Le worker reprend les livraisons et notifications en attente après redémarrage
 
 `MonitoringWorker` interroge les runners d'organisation explicitement configurés et les jobs des dépôts autorisés. `GitHubMonitoringSource` utilise le jeton d'installation de la GitHub App et ne lit ni logs ni métriques système. `MonitoringCoordinator` réconcilie les marqueurs Discord des notifications non confirmées avant d'appliquer une nouvelle observation. `SqliteInfrastructureStore` enregistre les observations, épisodes et notifications dans une transaction ; le premier `queued` observé fixe le départ du seuil. Une réponse GitHub incomplète ou en erreur n'efface aucun état. L'adaptateur Discord publie uniquement dans le canal infrastructure avec les mentions désactivées.
 
+## Maintenance — rétention et audit
+
+`RetentionWorker` applique chaque jour les durées configurées aux PR fermées, livraisons GitHub terminées, notifications historiques, audits et, si une expiration positive est choisie, aux questions. `SqliteRetentionStore` effectue le nettoyage dans une transaction SQLite et préserve les opérations en attente ainsi que les alertes de runner ou de job encore actives. Les validations de réponse ajoutent un audit minimal ; l'acceptation et la réponse sont enregistrées dans la même transaction. L'audit ne contient aucun texte de question ou de réponse.
+
 ## Règle pour les jalons suivants
 
 Un nouveau flux commence par un cas d'usage dans Application, avec ses entrées, sorties et dépendances nécessaires. Domain reçoit ses invariants métier ; Infrastructure implémente les accès SQLite/GitHub/Discord ; API adapte HTTP ou Gateway. Les livraisons GitHub et les publications Discord qui doivent survivre à un redémarrage utiliseront une opération durable enregistrée dans la même transaction que l'état local, avec reprise et déduplication. Les traitements périodiques seront ajoutés lorsqu'un jalon les exige. Les bibliothèques de médiation et de validation seront introduites seulement si les cas d'usage en tirent une valeur concrète.

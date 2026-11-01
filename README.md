@@ -42,6 +42,10 @@ Renseigner `DISCORD_INFRASTRUCTURE_CHANNEL_ID`, `MONITORING_RUNNER_0_ORGANIZATIO
 
 Le bot sonde GitHub toutes les `MONITORING_RUNNER_POLL_MINUTES` minutes (5 par défaut). Il annonce un runner après `MONITORING_RUNNER_OFFLINE_CONSECUTIVE_CHECKS` observations `offline` consécutives (2 par défaut), puis son retour `online` si l'alerte a été publiée. Un job `queued` est annoncé après `MONITORING_QUEUED_JOB_THRESHOLD_MINUTES` minutes observées (20 par défaut). L'API des jobs ne fournit pas de date de mise en attente fiable : le compteur commence à la première observation par le bot et survit aux redémarrages. Une notification de résolution du job est possible avec `MONITORING_NOTIFY_QUEUED_JOB_RESOLUTION=true` (désactivée par défaut). Les états et notifications sont conservés dans SQLite ; les messages Discord ont un marqueur de reprise, avec cinq tentatives au maximum. Une erreur de lecture GitHub n'est pas traitée comme un retour à la normale.
 
+## Rétention et audit
+
+Le nettoyage quotidien applique `RETENTION_CLOSED_PR_DAYS=90`, `RETENTION_WEBHOOK_DELIVERY_DAYS=7`, `RETENTION_NOTIFICATION_HISTORY_DAYS=30` et `RETENTION_AUDIT_DAYS=90` par défaut. `RETENTION_QUESTIONS_DAYS=0` conserve les questions et réponses sans expiration automatique ; une valeur positive supprime les questions anciennes après la fin des publications et notifications en attente. La durée des PR fermées démarre à leur première fermeture observée par le bot ; une réouverture remet ce compteur à zéro. Les livraisons encore en attente et les alertes actives sont conservées. Les validations de réponse acceptées et refusées sont auditées avec l'ID Discord du validateur, l'issue, la référence et l'heure, sans enregistrer le texte de la réponse dans l'audit.
+
 ## Développement
 
 Prérequis : SDK .NET 10. Les valeurs de [`.env.example`](.env.example) sont nécessaires pour démarrer le bot avec Discord ; ne pas committer le fichier `.env`.
@@ -54,7 +58,7 @@ dotnet build RustkinsDiscordBot.slnx --no-restore
 dotnet test RustkinsDiscordBot.slnx --no-build
 ```
 
-La configuration utilise les variables d'environnement .NET (`Discord__BotToken`, `Team__Users__*`, `InternalApi__ServiceToken`, `InternalApi__Clients__*`, `ConnectionStrings__BotDb`, `GitHub__*`, `PullRequests__*`, `Monitoring__*`). Les trois IDs Discord et logins GitHub, l'ID de guild et les IDs des canaux PR, questions, alertes CI et infrastructure sont obligatoires. Chaque jeton contient au moins 32 caractères. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` ; la commande contextuelle reçoit le message ciblé sans lecture générale des threads.
+La configuration utilise les variables d'environnement .NET (`Discord__BotToken`, `Team__Users__*`, `InternalApi__ServiceToken`, `InternalApi__Clients__*`, `ConnectionStrings__BotDb`, `GitHub__*`, `PullRequests__*`, `Monitoring__*`, `Retention__*`). Les trois IDs Discord et logins GitHub, l'ID de guild et les IDs des canaux PR, questions, alertes CI et infrastructure sont obligatoires. Chaque jeton contient au moins 32 caractères. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` ; la commande contextuelle reçoit le message ciblé sans lecture générale des threads.
 
 Pour appliquer la migration SQLite avant le démarrage :
 
@@ -68,4 +72,6 @@ La connexion SQLite vaut `Data Source=bot.db` en développement. Le processus de
 
 Renseigner `.env` à partir de `.env.example`, puis lancer `docker compose up --build -d`. Le service `migrate` applique les migrations avant le démarrage du bot. Le volume nommé `bot-data` conserve SQLite. Le port HTTP n'est publié que sur `127.0.0.1:8080` pour le proxy local. Configurer le proxy pour exposer `/webhooks/github` en HTTPS et pour réserver `/internal/*` au réseau interne/VPN des clients IA. Les canaux Discord sont créés manuellement.
 
-La CI vérifie le formatage CSharpier, le build sans avertissement, les tests, la synchronisation du modèle EF avec la migration, l'application de la migration et la construction Docker. Les logs sont émis en JSON. Sauvegarder le volume SQLite et vérifier périodiquement la restauration avant la mise en service.
+La CI vérifie le formatage CSharpier, le build sans avertissement, les tests, la synchronisation du modèle EF avec la migration, l'application de la migration et la construction Docker. Les logs sont émis en JSON.
+
+Sauvegarder régulièrement le volume `bot-data` avec un outil de sauvegarde SQLite en ligne, ou arrêter le bot et l'étape de migration avant de copier les fichiers de la base. Tester la restauration dans un volume isolé, appliquer `--migrate`, puis vérifier `/health/ready` avant de remplacer le volume de production. Pour tourner les secrets, mettre à jour un jeton à la fois dans le gestionnaire de secrets et `.env`, redémarrer le bot, puis révoquer l'ancien jeton. Coordonner le changement du secret webhook avec la configuration de la GitHub App ; remplacer le fichier PEM monté lors d'une rotation de sa clé privée. Ne pas conserver les anciennes valeurs dans Git ni dans les logs.

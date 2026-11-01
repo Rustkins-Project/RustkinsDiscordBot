@@ -30,6 +30,11 @@ services:
       Monitoring__RunnerOfflineConsecutiveChecks: ${MONITORING_RUNNER_OFFLINE_CONSECUTIVE_CHECKS:-2}
       Monitoring__QueuedJobThresholdMinutes: ${MONITORING_QUEUED_JOB_THRESHOLD_MINUTES:-20}
       Monitoring__NotifyQueuedJobResolution: ${MONITORING_NOTIFY_QUEUED_JOB_RESOLUTION:-false}
+      Retention__ClosedPrDays: ${RETENTION_CLOSED_PR_DAYS:-90}
+      Retention__WebhookDeliveryDays: ${RETENTION_WEBHOOK_DELIVERY_DAYS:-7}
+      Retention__NotificationHistoryDays: ${RETENTION_NOTIFICATION_HISTORY_DAYS:-30}
+      Retention__AuditDays: ${RETENTION_AUDIT_DAYS:-90}
+      Retention__QuestionsDays: ${RETENTION_QUESTIONS_DAYS:-0}
       GitHub__AppId: ${GITHUB_APP_ID:?required}
       GitHub__InstallationId: ${GITHUB_INSTALLATION_ID:?required}
       GitHub__PrivateKeyPath: /run/secrets/github-app.pem

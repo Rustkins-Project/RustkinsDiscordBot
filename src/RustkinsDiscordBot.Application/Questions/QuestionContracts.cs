@@ -50,6 +50,10 @@ public interface IQuestionStore
         CancellationToken cancellationToken
     );
     Task<bool> TryAnswerAsync(Guid id, ValidatedAnswer answer, CancellationToken cancellationToken);
+    Task RecordRejectedValidationAsync(
+        AnswerSelection selection,
+        CancellationToken cancellationToken
+    );
     Task<IReadOnlyList<TeamQuestion>> GetDueAnswerNoticesAsync(
         DateTimeOffset now,
         CancellationToken cancellationToken

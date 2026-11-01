@@ -156,9 +156,39 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
                 ValidatedAt = answer.ValidatedAt,
             }
         );
+        db.AuditEvents.Add(
+            new AuditEventRow
+            {
+                Id = Guid.NewGuid(),
+                ActorDiscordId = checked((long)answer.ValidatedByDiscordId),
+                Action = "question.answer.validate",
+                Outcome = "accepted",
+                Reference = $"question:{id:N}",
+                OccurredAt = answer.ValidatedAt,
+            }
+        );
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return true;
+    }
+
+    public async Task RecordRejectedValidationAsync(
+        AnswerSelection selection,
+        CancellationToken cancellationToken
+    )
+    {
+        db.AuditEvents.Add(
+            new AuditEventRow
+            {
+                Id = Guid.NewGuid(),
+                ActorDiscordId = checked((long)selection.ValidatedByDiscordId),
+                Action = "question.answer.validate",
+                Outcome = "rejected",
+                Reference = $"thread:{selection.ThreadId}",
+                OccurredAt = DateTimeOffset.UtcNow,
+            }
+        );
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<TeamQuestion>> GetDueAnswerNoticesAsync(

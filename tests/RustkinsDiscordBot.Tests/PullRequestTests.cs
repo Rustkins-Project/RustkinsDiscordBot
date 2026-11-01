@@ -87,6 +87,12 @@ public sealed class PullRequestTests
         Assert.Equal(now, tracked?.LastRemindedAt);
         Assert.Equal(new ulong?[] { null, 99 }, messages.UpsertedIds);
         Assert.Contains("Commentaires : 4", messages.LastContent);
+        await using (var check = database.CreateContext())
+            Assert.NotNull((await check.TrackedPullRequests.SingleAsync()).ClosedAt);
+        source.Snapshot = source.Snapshot with { State = "open" };
+        await coordinator.SynchronizeAsync(Key, default);
+        await using (var check = database.CreateContext())
+            Assert.Null((await check.TrackedPullRequests.SingleAsync()).ClosedAt);
     }
 
     [Fact]

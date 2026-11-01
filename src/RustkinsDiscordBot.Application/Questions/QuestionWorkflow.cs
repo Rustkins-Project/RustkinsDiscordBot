@@ -72,7 +72,10 @@ public sealed class QuestionWorkflow(
     )
     {
         if (!team.CanValidateAnswer(selection.ValidatedByDiscordId))
+        {
+            await store.RecordRejectedValidationAsync(selection, cancellationToken);
             return false;
+        }
         var question = await store.FindByThreadAsync(selection.ThreadId, cancellationToken);
         if (
             question is null
@@ -82,7 +85,10 @@ public sealed class QuestionWorkflow(
             || selection.AnsweredByDiscordId == 0
             || string.IsNullOrWhiteSpace(selection.Content)
         )
+        {
+            await store.RecordRejectedValidationAsync(selection, cancellationToken);
             return false;
+        }
         var answer = new ValidatedAnswer(
             selection.MessageId,
             selection.Content,
@@ -90,7 +96,10 @@ public sealed class QuestionWorkflow(
             selection.ValidatedByDiscordId,
             DateTimeOffset.UtcNow
         );
-        return await store.TryAnswerAsync(question.Id, answer, cancellationToken);
+        var accepted = await store.TryAnswerAsync(question.Id, answer, cancellationToken);
+        if (!accepted)
+            await store.RecordRejectedValidationAsync(selection, cancellationToken);
+        return accepted;
     }
 
     public async Task NotifyAnsweredAsync(

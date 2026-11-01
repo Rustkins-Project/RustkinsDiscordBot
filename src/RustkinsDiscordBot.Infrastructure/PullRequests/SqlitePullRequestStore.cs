@@ -95,6 +95,9 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         row.DiscordMessageId = checked((long?)tracked.DiscordMessageId);
         row.State = tracked.State;
         row.CreatedAt = tracked.CreatedAt;
+        row.ClosedAt = tracked.State is "closed" or "merged"
+            ? row.ClosedAt ?? DateTimeOffset.UtcNow
+            : null;
         row.LastRemindedAt = tracked.LastRemindedAt;
         row.ReminderCount = tracked.ReminderCount;
         await db.SaveChangesAsync(cancellationToken);
