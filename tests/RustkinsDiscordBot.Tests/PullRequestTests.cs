@@ -13,6 +13,33 @@ public sealed class PullRequestTests
     private static readonly PullRequestKey Key = new(42, "Rustkins/bot", 7);
 
     [Fact]
+    public void MessageMarker_IgnoresMarkerEmbeddedInAnotherPullRequest()
+    {
+        var otherMarker = PullRequestMessageMarker.ForPullRequest(42, 8);
+        var snapshot = new FakeSource().Snapshot with { Description = $"See {otherMarker}" };
+        var content = PullRequestCoordinator.Format(snapshot, []);
+        Assert.Contains(otherMarker, content);
+        Assert.True(
+            PullRequestMessageMarker.IsTrailing(
+                content,
+                PullRequestMessageMarker.ForPullRequest(42, 7)
+            )
+        );
+        Assert.False(PullRequestMessageMarker.IsTrailing(content, otherMarker));
+
+        var reminderMarker = PullRequestMessageMarker.ForReminder(42, 7, 1);
+        Assert.False(
+            PullRequestMessageMarker.IsTrailing(
+                $"Reminder {reminderMarker} with extra text",
+                reminderMarker
+            )
+        );
+        Assert.True(
+            PullRequestMessageMarker.IsTrailing($"Reminder {reminderMarker}", reminderMarker)
+        );
+    }
+
+    [Fact]
     public async Task Delivery_DuplicateIsIgnoredAndPendingSurvivesNewContext()
     {
         await using var database = new TestDatabase();

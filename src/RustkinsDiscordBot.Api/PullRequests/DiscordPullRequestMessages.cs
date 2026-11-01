@@ -29,12 +29,15 @@ public sealed class DiscordPullRequestMessages(RestClient client, IOptions<Disco
             );
             return existing;
         }
-        var marker = $"[rustkins-pr:{snapshot.RepositoryId}:{snapshot.Number}]";
+        var marker = PullRequestMessageMarker.ForPullRequest(
+            snapshot.RepositoryId,
+            snapshot.Number
+        );
         var bot = await client.GetCurrentUserAsync(cancellationToken: cancellationToken);
         await foreach (var message in client.GetMessagesAsync(channelId))
             if (
                 message.Author.Id == bot.Id
-                && message.Content.Contains(marker, StringComparison.Ordinal)
+                && PullRequestMessageMarker.IsTrailing(message.Content, marker)
             )
             {
                 await client.ModifyMessageAsync(
@@ -61,12 +64,16 @@ public sealed class DiscordPullRequestMessages(RestClient client, IOptions<Disco
     )
     {
         var channelId = options.Value.Channels.PullRequests;
-        var marker = $"[rustkins-pr-reminder:{snapshot.RepositoryId}:{snapshot.Number}:{ordinal}]";
+        var marker = PullRequestMessageMarker.ForReminder(
+            snapshot.RepositoryId,
+            snapshot.Number,
+            ordinal
+        );
         var bot = await client.GetCurrentUserAsync(cancellationToken: cancellationToken);
         await foreach (var message in client.GetMessagesAsync(channelId))
             if (
                 message.Author.Id == bot.Id
-                && message.Content.Contains(marker, StringComparison.Ordinal)
+                && PullRequestMessageMarker.IsTrailing(message.Content, marker)
             )
                 return;
         var content =

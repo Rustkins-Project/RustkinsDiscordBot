@@ -114,7 +114,7 @@ public sealed class PullRequestCoordinator(
         );
         if (mentions.Count > 0)
             builder.AppendLine(string.Join(" ", mentions.Select(id => $"<@{id}>")));
-        var marker = $"[rustkins-pr:{pr.RepositoryId}:{pr.Number}]";
+        var marker = PullRequestMessageMarker.ForPullRequest(pr.RepositoryId, pr.Number);
         var visible = builder.ToString();
         return visible[..Math.Min(visible.Length, 1900 - marker.Length)] + marker;
     }

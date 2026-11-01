@@ -71,13 +71,9 @@ public sealed class GitHubPullRequestSource(HttpClient client, IOptions<GitHubOp
             .Select(item => item.GetProperty("user").GetProperty("login").GetString()!)
             .ToArray();
         var sha = root.GetProperty("head").GetProperty("sha").GetString()!;
-        using var checkRuns = await GetAsync(
-            $"{path}/commits/{sha}/check-runs?per_page=100",
-            cancellationToken
-        );
-        var runs = checkRuns.RootElement.GetProperty("check_runs").EnumerateArray().ToArray();
+        var runs = await GetCheckRunsAsync($"{path}/commits/{sha}/check-runs", cancellationToken);
         var checks =
-            runs.Length == 0 ? "aucun"
+            runs.Count == 0 ? "aucun"
             : runs.Any(item =>
                 item.GetProperty("conclusion").GetString()
                     is "failure"
@@ -129,6 +125,28 @@ public sealed class GitHubPullRequestSource(HttpClient client, IOptions<GitHubOp
                 break;
         }
         return results;
+    }
+
+    private async Task<List<JsonElement>> GetCheckRunsAsync(
+        string path,
+        CancellationToken cancellationToken
+    )
+    {
+        var results = new List<JsonElement>();
+        for (var page = 1; ; page++)
+        {
+            using var response = await GetAsync(
+                $"{path}?per_page=100&page={page}",
+                cancellationToken
+            );
+            var items = response.RootElement.GetProperty("check_runs").EnumerateArray().ToArray();
+            results.AddRange(items.Select(item => item.Clone()));
+            if (
+                items.Length < 100
+                || results.Count >= response.RootElement.GetProperty("total_count").GetInt32()
+            )
+                return results;
+        }
     }
 
     private async Task<JsonDocument> GetAsync(string path, CancellationToken cancellationToken)
