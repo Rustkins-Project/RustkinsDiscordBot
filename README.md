@@ -1,6 +1,16 @@
 # RustkinsDiscordBot
 
-Bot Discord interne de l'équipe Rustkins, indépendant du produit CI/CD Rustkins. Le [cahier des charges](docs/01-cahier-des-charges.md) définit les jalons D0 à D4 ; l'[architecture](docs/02-architecture.md) décrit les frontières Domain / Application / Infrastructure / API. Ce dépôt implémente actuellement **D0, le socle** : .NET 10, NetCord, SQLite, configuration, API interne authentifiée, Docker et tests. Les notifications GitHub, les questions MCP et les alertes arriveront dans les jalons suivants.
+## Jalon D1 : suivi des pull requests
+
+Le bot reçoit les webhooks GitHub sur `POST /webhooks/github`. La GitHub App doit être installée uniquement sur les dépôts suivis et disposer des permissions **Pull requests: Read**, **Issues: Read**, **Checks: Read** et **Metadata: Read**. Activer les événements `pull_request`, `pull_request_review`, `pull_request_review_comment`, `issue_comment`, `check_run` et `check_suite`. Configurer l'URL webhook HTTPS et le secret distinct du jeton Discord. Les reviews et merges restent dans GitHub.
+
+Dans `.env`, renseigner `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID`, `GITHUB_PRIVATE_KEY_FILE` (chemin hôte absolu vers la clé PEM), `GITHUB_WEBHOOK_SECRET`, `GITHUB_ALLOWED_REPOSITORY_0` au format `owner/repo`, `DISCORD_GUILD_ID` et `DISCORD_PULL_REQUESTS_CHANNEL_ID`. Les comptes GitHub des trois membres configurés dans `TEAM_USER_*` servent à cibler les mentions. Ajouter d'autres dépôts autorisés par `GitHub__AllowedRepositories__1`, etc. dans l'environnement du service si nécessaire.
+
+La migration D1 crée les livraisons GitHub, les PR suivies et les rappels. Le worker reprend les opérations en attente après redémarrage, actualise l'état via l'API GitHub et modifie le message Discord associé. Une livraison en échec est réessayée au plus cinq fois avec délai croissant ; consulter les logs structurés pour les échecs définitifs. Les rappels sont configurés par `PULL_REQUEST_REMINDER_DELAY_HOURS`, `PULL_REQUEST_REMINDER_INTERVAL_HOURS` et `PULL_REQUEST_MAX_AUTOMATIC_REMINDERS` (48, 48 et 2 par défaut).
+
+Le proxy doit exposer uniquement `/webhooks/github` en HTTPS public et limiter le trafic entrant ; `/internal/*` reste privé. Le webhook rejette les signatures absentes ou invalides et accepte rapidement les livraisons autorisées dans SQLite. Un message PR utilise un marqueur interne pour retrouver un envoi Discord dont l'accusé de réception local a été perdu.
+
+Bot Discord interne de l'équipe Rustkins, indépendant du produit CI/CD Rustkins. Le [cahier des charges](docs/01-cahier-des-charges.md) définit les jalons D0 à D4 ; l'[architecture](docs/02-architecture.md) décrit les frontières Domain / Application / Infrastructure / API. Le dépôt implémente D0 (socle .NET 10, NetCord, SQLite, API interne, Docker) et D1 (suivi des PR GitHub et rappels). Les questions MCP et les alertes arriveront dans les jalons suivants.
 
 ## Développement
 
@@ -14,7 +24,7 @@ dotnet build RustkinsDiscordBot.slnx --no-restore
 dotnet test RustkinsDiscordBot.slnx --no-build
 ```
 
-La configuration D0 utilise les variables d'environnement .NET (`Discord__BotToken`, `Team__Users__*`, `InternalApi__ServiceToken`, `ConnectionStrings__BotDb`). Les trois IDs Discord et logins GitHub sont obligatoires. Le jeton de service doit contenir au moins 32 caractères. Les IDs de guild et de canaux seront nécessaires avec les fonctionnalités correspondantes. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` et ne lit pas le contenu des messages.
+La configuration utilise les variables d'environnement .NET (`Discord__BotToken`, `Team__Users__*`, `InternalApi__ServiceToken`, `ConnectionStrings__BotDb`, `GitHub__*`, `PullRequests__*`). Les trois IDs Discord et logins GitHub, l'ID de guild et l'ID du canal PR sont obligatoires. Le jeton de service doit contenir au moins 32 caractères. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` et ne lit pas le contenu des messages.
 
 Pour appliquer la migration SQLite avant le démarrage :
 
@@ -26,6 +36,6 @@ La connexion SQLite vaut `Data Source=bot.db` en développement. Le processus de
 
 ## Déploiement
 
-Renseigner `.env` à partir de `.env.example`, puis lancer `docker compose up --build -d`. Le service `migrate` applique les migrations avant le démarrage du bot. Le volume nommé `bot-data` conserve SQLite. Le port HTTP n'est publié que sur `127.0.0.1:8080` pour le proxy local. Configurer le proxy pour exposer en HTTPS seulement les routes publiques prévues par les jalons futurs et pour réserver `/internal/*` au réseau MCP/VPN. Les canaux Discord sont créés manuellement.
+Renseigner `.env` à partir de `.env.example`, puis lancer `docker compose up --build -d`. Le service `migrate` applique les migrations avant le démarrage du bot. Le volume nommé `bot-data` conserve SQLite. Le port HTTP n'est publié que sur `127.0.0.1:8080` pour le proxy local. Configurer le proxy pour exposer `/webhooks/github` en HTTPS et pour réserver `/internal/*` au réseau MCP/VPN. Les canaux Discord sont créés manuellement.
 
 La CI vérifie le formatage CSharpier, le build sans avertissement, les tests, la synchronisation du modèle EF avec la migration, l'application de la migration et la construction Docker. Les logs sont émis en JSON. Sauvegarder le volume SQLite et vérifier périodiquement la restauration avant la mise en service.

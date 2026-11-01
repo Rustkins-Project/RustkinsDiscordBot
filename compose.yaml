@@ -19,6 +19,16 @@ services:
     environment:
       ConnectionStrings__BotDb: Data Source=/data/bot.db
       Discord__BotToken: ${DISCORD_BOT_TOKEN:?required}
+      Discord__GuildId: ${DISCORD_GUILD_ID:?required}
+      Discord__Channels__PullRequests: ${DISCORD_PULL_REQUESTS_CHANNEL_ID:?required}
+      GitHub__AppId: ${GITHUB_APP_ID:?required}
+      GitHub__InstallationId: ${GITHUB_INSTALLATION_ID:?required}
+      GitHub__PrivateKeyPath: /run/secrets/github-app.pem
+      GitHub__WebhookSecret: ${GITHUB_WEBHOOK_SECRET:?required}
+      GitHub__AllowedRepositories__0: ${GITHUB_ALLOWED_REPOSITORY_0:?required}
+      PullRequests__ReminderDelayHours: ${PULL_REQUEST_REMINDER_DELAY_HOURS:-48}
+      PullRequests__ReminderIntervalHours: ${PULL_REQUEST_REMINDER_INTERVAL_HOURS:-48}
+      PullRequests__MaxAutomaticReminders: ${PULL_REQUEST_MAX_AUTOMATIC_REMINDERS:-2}
       Team__Users__0__DiscordId: ${TEAM_USER_0_DISCORD_ID:?required}
       Team__Users__0__GitHubLogin: ${TEAM_USER_0_GITHUB_LOGIN:?required}
       Team__Users__1__DiscordId: ${TEAM_USER_1_DISCORD_ID:?required}
@@ -28,6 +38,7 @@ services:
       InternalApi__ServiceToken: ${INTERNAL_API_SERVICE_TOKEN:?required}
     volumes:
       - bot-data:/data
+      - ${GITHUB_PRIVATE_KEY_FILE:?required}:/run/secrets/github-app.pem:ro
 
 volumes:
   bot-data:
