@@ -4,10 +4,12 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using RustkinsDiscordBot.Api.Http;
 using RustkinsDiscordBot.Application;
 using RustkinsDiscordBot.Infrastructure;
@@ -151,13 +153,23 @@ public sealed class FoundationTests
         public TestHost()
         {
             Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            {
                 builder.ConfigureAppConfiguration(
                     (_, config) =>
                         config.AddInMemoryCollection(
                             TestConfiguration($"Data Source={_databasePath}")
                         )
-                )
-            );
+                );
+                builder.ConfigureTestServices(services =>
+                {
+                    var gateway = services.Single(descriptor =>
+                        descriptor.ServiceType == typeof(IHostedService)
+                        && descriptor.ImplementationType?.FullName
+                            == "NetCord.Hosting.Gateway.GatewayClientHostedService"
+                    );
+                    services.Remove(gateway);
+                });
+            });
         }
 
         public void Dispose()
