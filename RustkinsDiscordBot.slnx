@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RustkinsDiscordBot/RustkinsDiscordBot.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RustkinsDiscordBot.Tests/RustkinsDiscordBot.Tests.csproj" />
+  </Folder>
+</Solution>
