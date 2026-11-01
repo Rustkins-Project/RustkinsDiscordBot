@@ -21,6 +21,7 @@ services:
       Discord__BotToken: ${DISCORD_BOT_TOKEN:?required}
       Discord__GuildId: ${DISCORD_GUILD_ID:?required}
       Discord__Channels__PullRequests: ${DISCORD_PULL_REQUESTS_CHANNEL_ID:?required}
+      Discord__Channels__AgentQuestions: ${DISCORD_AGENT_QUESTIONS_CHANNEL_ID:?required}
       GitHub__AppId: ${GITHUB_APP_ID:?required}
       GitHub__InstallationId: ${GITHUB_INSTALLATION_ID:?required}
       GitHub__PrivateKeyPath: /run/secrets/github-app.pem
@@ -36,6 +37,9 @@ services:
       Team__Users__2__DiscordId: ${TEAM_USER_2_DISCORD_ID:?required}
       Team__Users__2__GitHubLogin: ${TEAM_USER_2_GITHUB_LOGIN:?required}
       InternalApi__ServiceToken: ${INTERNAL_API_SERVICE_TOKEN:?required}
+      InternalApi__Clients__0__GitHubLogin: ${AI_CLIENT_0_GITHUB_LOGIN:?required}
+      InternalApi__Clients__0__Token: ${AI_CLIENT_0_TOKEN:?required}
+      InternalApi__MaxQuestionsPerHour: ${AI_QUESTIONS_MAX_PER_HOUR:-20}
     volumes:
       - bot-data:/data
       - ${GITHUB_PRIVATE_KEY_FILE:?required}:/run/secrets/github-app.pem:ro
