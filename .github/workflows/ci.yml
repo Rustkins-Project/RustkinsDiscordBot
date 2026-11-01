@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -14,12 +17,12 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet tool restore
-      - run: dotnet restore RustkinsDiscordBot.slnx
+      - run: dotnet restore RustkinsDiscordBot.slnx --locked-mode
       - run: dotnet tool run csharpier check .
       - run: dotnet build RustkinsDiscordBot.slnx --no-restore --configuration Release --warnaserror
       - run: dotnet test RustkinsDiscordBot.slnx --no-build --configuration Release
-      - run: dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/RustkinsDiscordBot/RustkinsDiscordBot.csproj --startup-project src/RustkinsDiscordBot/RustkinsDiscordBot.csproj
-      - run: dotnet run --project src/RustkinsDiscordBot/RustkinsDiscordBot.csproj --configuration Release --no-build -- --migrate
+      - run: dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/RustkinsDiscordBot.Infrastructure/RustkinsDiscordBot.Infrastructure.csproj --startup-project src/RustkinsDiscordBot.Api/RustkinsDiscordBot.Api.csproj
+      - run: dotnet run --project src/RustkinsDiscordBot.Api/RustkinsDiscordBot.Api.csproj --configuration Release --no-build --no-launch-profile -- --migrate
         env:
           ConnectionStrings__BotDb: Data Source=/tmp/rustkins-ci.db
       - run: docker build -t rustkins-discord-bot:ci .
