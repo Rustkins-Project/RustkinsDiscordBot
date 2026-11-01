@@ -17,6 +17,95 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.13");
 
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.AgentQuestionRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AnswerNoticeAttempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AnswerNoticeError")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AnswerNoticeState")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("ChannelId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Context")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("MessageId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("NextAnswerNoticeAttemptAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("NextPublicationAttemptAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PublicationAttempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PublicationError")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PublicationState")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReferencesJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("ThreadId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ThreadId")
+                        .IsUnique();
+
+                    b.HasIndex("RequestedBy", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.ToTable("AgentQuestions");
+                });
+
             modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.GitHubDeliveryRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -90,6 +179,32 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("PullRequestReminders");
                 });
 
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.QuestionAnswerRow", b =>
+                {
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("AnsweredByDiscordId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("MessageId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("ValidatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ValidatedByDiscordId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("QuestionId");
+
+                    b.ToTable("QuestionAnswers");
+                });
+
             modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.TrackedPrRow", b =>
                 {
                     b.Property<long>("RepositoryId")
@@ -124,6 +239,15 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.HasKey("RepositoryId", "Number");
 
                     b.ToTable("TrackedPullRequests");
+                });
+
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.QuestionAnswerRow", b =>
+                {
+                    b.HasOne("RustkinsDiscordBot.Infrastructure.AgentQuestionRow", null)
+                        .WithOne()
+                        .HasForeignKey("RustkinsDiscordBot.Infrastructure.QuestionAnswerRow", "QuestionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

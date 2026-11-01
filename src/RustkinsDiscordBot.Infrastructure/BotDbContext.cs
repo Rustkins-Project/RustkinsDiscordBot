@@ -7,6 +7,8 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
     public DbSet<TrackedPrRow> TrackedPullRequests => Set<TrackedPrRow>();
     public DbSet<GitHubDeliveryRow> GitHubDeliveries => Set<GitHubDeliveryRow>();
     public DbSet<PrReminderRow> PullRequestReminders => Set<PrReminderRow>();
+    public DbSet<AgentQuestionRow> AgentQuestions => Set<AgentQuestionRow>();
+    public DbSet<QuestionAnswerRow> QuestionAnswers => Set<QuestionAnswerRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -20,6 +22,18 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
                 row.Number,
                 row.Ordinal,
             });
+        modelBuilder.Entity<AgentQuestionRow>().HasKey(row => row.Id);
+        modelBuilder
+            .Entity<AgentQuestionRow>()
+            .HasIndex(row => new { row.RequestedBy, row.IdempotencyKey })
+            .IsUnique();
+        modelBuilder.Entity<AgentQuestionRow>().HasIndex(row => row.ThreadId).IsUnique();
+        modelBuilder.Entity<QuestionAnswerRow>().HasKey(row => row.QuestionId);
+        modelBuilder
+            .Entity<QuestionAnswerRow>()
+            .HasOne<AgentQuestionRow>()
+            .WithOne()
+            .HasForeignKey<QuestionAnswerRow>(row => row.QuestionId);
     }
 }
 
@@ -60,4 +74,40 @@ public sealed class PrReminderRow
     public DateTimeOffset? SentAt { get; set; }
     public int Attempts { get; set; }
     public string State { get; set; } = "pending";
+}
+
+public sealed class AgentQuestionRow
+{
+    public Guid Id { get; set; }
+    public Guid IdempotencyKey { get; set; }
+    public string RequestedBy { get; set; } = "";
+    public string RequestHash { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Question { get; set; } = "";
+    public string Context { get; set; } = "";
+    public string ReferencesJson { get; set; } = "[]";
+    public string Status { get; set; } = "pending";
+    public DateTimeOffset CreatedAt { get; set; }
+    public long? GuildId { get; set; }
+    public long? ChannelId { get; set; }
+    public long? MessageId { get; set; }
+    public long? ThreadId { get; set; }
+    public string PublicationState { get; set; } = "pending";
+    public int PublicationAttempts { get; set; }
+    public DateTimeOffset NextPublicationAttemptAt { get; set; }
+    public string? PublicationError { get; set; }
+    public string AnswerNoticeState { get; set; } = "none";
+    public int AnswerNoticeAttempts { get; set; }
+    public DateTimeOffset NextAnswerNoticeAttemptAt { get; set; }
+    public string? AnswerNoticeError { get; set; }
+}
+
+public sealed class QuestionAnswerRow
+{
+    public Guid QuestionId { get; set; }
+    public long MessageId { get; set; }
+    public string Content { get; set; } = "";
+    public long AnsweredByDiscordId { get; set; }
+    public long ValidatedByDiscordId { get; set; }
+    public DateTimeOffset ValidatedAt { get; set; }
 }
