@@ -15,7 +15,7 @@ flowchart LR
 | `RustkinsDiscordBot.Domain` | Identité d'un membre de l'équipe | États et règles PR/questions/alertes lorsque les cas d'usage arrivent |
 | `RustkinsDiscordBot.Application` | Répertoire d'identités validé, indépendant d'ASP.NET et d'EF | Cas d'usage par fonctionnalité ; contrats de persistance et d'intégration consommés par eux |
 | `RustkinsDiscordBot.Infrastructure` | Connexion SQLite, `DbContext`, migration versionnée | Tables, requêtes EF et clients GitHub/Discord nécessaires aux cas d'usage |
-| `RustkinsDiscordBot.Api` | Hôte, configuration, authentification MCP, contrôleurs de santé et de statut, Gateway NetCord | Webhook GitHub et adaptateurs Discord/MCP |
+| `RustkinsDiscordBot.Api` | Hôte, configuration, authentification interne, contrôleurs de santé et de statut, Gateway NetCord | Webhook GitHub, API des clients IA et adaptateurs Discord |
 
 Les dépendances compilées sont `Api -> Application + Infrastructure` et `Application -> Domain`. Infrastructure ne dépendra d'Application que lorsqu'elle implémentera un contrat réellement consommé. Domain ne référence aucun autre projet. Les contrôleurs métier appelleront les cas d'usage d'Application ; seul le contrôleur de santé interroge EF directement, car il s'agit d'une sonde d'exploitation.
 
@@ -33,6 +33,12 @@ Les dépendances compilées sont `Api -> Application + Infrastructure` et `Appli
 Le contrôleur HTTP valide la signature et convertit l'événement en clé de PR ; il ne décide pas du contenu Discord. `PullRequestCoordinator` dans Application relit la source GitHub, formate l'état à publier et applique les règles de rappel. Les interfaces dont il a besoin vivent dans Application. Infrastructure implémente la lecture GitHub App et le stockage SQLite ; l'adaptateur Discord NetCord est hébergé dans API avec la composition du bot.
 
 Une livraison GitHub est insérée dans SQLite avant la réponse HTTP. Le worker traite les livraisons en attente et les rappels réservés, avec cinq tentatives au maximum. `TrackedPr` garde le message Discord à modifier et les compteurs de rappel ; les webhooks n'effacent pas ces compteurs. Un marqueur dans le message permet de retrouver un envoi réussi avant la persistance de son ID. Les états affichés sont des observations GitHub, sans règle d'approbation propre au bot.
+
+## D2 — Questions des clients IA
+
+Les clients IA utilisent directement les endpoints privés `/internal/questions`. Chaque jeton client est associé en configuration à un login GitHub de l'équipe ; le corps HTTP ne choisit pas l'auteur. L'identité est la clé de portée de l'idempotence et limite la lecture des questions à leur demandeur. Le jeton de service historique reste réservé au contrôle `/internal/status`.
+
+La création écrit la question et sa publication en attente dans SQLite avant de répondre. Le worker publie le message et son thread Discord, puis conserve leurs identifiants ; un marqueur final permet de reprendre un envoi dont l'accusé local a été perdu. Les questions trop longues pour le message principal sont publiées intégralement en plusieurs parties dans le thread, chacune avec un marqueur de reprise. La commande contextuelle « Valider comme réponse » vérifie l'ID Discord du validateur, le thread et le message ciblé. La réponse est figée en transaction avant la mise à jour du message principal et de l'accusé dans le thread. Ces notifications sont réessayées séparément.
 
 ## Règle pour les jalons suivants
 

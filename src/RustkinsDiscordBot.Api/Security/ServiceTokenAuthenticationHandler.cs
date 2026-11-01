@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Api.Http;
+using RustkinsDiscordBot.Application;
 
 namespace RustkinsDiscordBot.Api.Security;
 
@@ -16,10 +17,11 @@ public sealed class ServiceTokenAuthenticationHandler(
     ILoggerFactory logger,
     UrlEncoder encoder,
     IOptions<InternalApiOptions> internalApi,
-    IProblemDetailsService problemDetailsService
+    IProblemDetailsService problemDetailsService,
+    TeamDirectory team
 ) : AuthenticationHandler<AuthenticationSchemeOptions>(schemes, logger, encoder)
 {
-    public const string SchemeName = "McpServiceToken";
+    public const string SchemeName = "InternalBearer";
 
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -35,12 +37,26 @@ public sealed class ServiceTokenAuthenticationHandler(
 
         var supplied = SHA256.HashData(Encoding.UTF8.GetBytes(header.Parameter));
         var expected = SHA256.HashData(Encoding.UTF8.GetBytes(internalApi.Value.ServiceToken));
-        if (!CryptographicOperations.FixedTimeEquals(supplied, expected))
+        var claims = new List<Claim>();
+        if (CryptographicOperations.FixedTimeEquals(supplied, expected))
+            claims.Add(new Claim(ClaimTypes.NameIdentifier, "internal-service"));
+        else
+        {
+            foreach (var client in internalApi.Value.Clients)
+            {
+                expected = SHA256.HashData(Encoding.UTF8.GetBytes(client.Token));
+                if (!CryptographicOperations.FixedTimeEquals(supplied, expected))
+                    continue;
+                if (team.FindDiscordId(client.GitHubLogin) is null)
+                    break;
+                claims.Add(new Claim(ClaimTypes.NameIdentifier, client.GitHubLogin));
+                claims.Add(new Claim("ai_client", "true"));
+                break;
+            }
+        }
+        if (claims.Count == 0)
             return Task.FromResult(AuthenticateResult.Fail("Invalid service credentials."));
-
-        var principal = new ClaimsPrincipal(
-            new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "rustkins-mcp")], SchemeName)
-        );
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SchemeName));
         return Task.FromResult(
             AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName))
         );

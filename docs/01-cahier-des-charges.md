@@ -1,22 +1,22 @@
 # RustkinsDiscordBot — Cahier des charges fonctionnel et technique
 
 > **Statut :** périmètre et choix techniques validés ; paramètres de déploiement à renseigner  
-> **Version du document :** 0.2  
+> **Version du document :** 0.3
 > **Date :** 30 octobre 2026  
 > **Dépôt :** `Rustkins-Project/RustkinsDiscordBot`  
 > **Public cible :** les trois développeurs du projet Rustkins.
 
 ## 1. Objet et périmètre
 
-RustkinsDiscordBot est un **outil interne de collaboration**, totalement distinct du produit CI/CD Rustkins. Il facilite les échanges entre les trois développeurs en centralisant sur Discord les notifications et états de PR GitHub, les questions soumises par des agents via RustkinsMCP et certaines alertes sur l'infrastructure **de développement**.
+RustkinsDiscordBot est un **outil interne de collaboration**, totalement distinct du produit CI/CD Rustkins. Il facilite les échanges entre les trois développeurs en centralisant sur Discord les notifications et états de PR GitHub, les questions soumises par des clients IA via une API privée et certaines alertes sur l'infrastructure **de développement**.
 
 **Sources de vérité :**
 - **GitHub** : code, branches, pull requests, reviews et GitHub Actions.
-- **RustkinsMCP** : interface des agents Codex / Claude Code pour les outils d'équipe.
+- **Clients IA** : agents Codex / Claude Code qui appellent directement l'API privée du bot.
 - **RustkinsDiscordBot** : état technique des notifications, relances, questions et réponses validées.
 - **Discord** : discussion et actions humaines.
 
-Azure Boards reste utilisé par l'équipe et par le MCP, mais **n'est pas intégré au bot Discord** : aucune lecture, écriture ou commande Azure DevOps.
+Azure Boards reste utilisé par l'équipe, mais **n'est pas intégré au bot Discord** : aucune lecture, écriture ou commande Azure DevOps.
 
 Le bot **n'exécute aucun modèle d'IA**, ne résume pas les conversations et ne reprend pas automatiquement une session agent. Il n'interagit pas avec l'API, le scheduler, les workers, les pipelines ou les bases du produit Rustkins.
 
@@ -25,7 +25,7 @@ Le bot **n'exécute aucun modèle d'IA**, ne résume pas les conversations et ne
 1. Publier les PR GitHub sur Discord et maintenir à jour leur état : auteur, reviewers demandés, checks, commentaires, reviews, fusion/fermeture.
 2. Diriger les développeurs vers GitHub pour toutes les reviews, sans action de review dans Discord.
 3. Relancer après un délai configurable les PR ouvertes qui attendent une review.
-4. Permettre aux agents de demander une décision à l'équipe via RustkinsMCP, puis de récupérer une réponse humaine explicitement validée dans Discord.
+4. Permettre aux clients IA de demander une décision à l'équipe via l'API privée du bot, puis de récupérer une réponse humaine explicitement validée dans Discord.
 5. Notifier uniquement les échecs et retours au vert des workflows **GitHub Actions**, sans publier leurs logs.
 6. Signaler les runners GitHub Actions auto-hébergés hors ligne et les jobs GitHub Actions bloqués en attente.
 7. Limiter le bruit : un message suivi par PR, déduplication et notifications ciblées.
@@ -64,15 +64,15 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 - Conserver `last_reminded_at` et `reminder_count` en SQLite ; ne pas réinitialiser ces valeurs à chaque webhook.
 - Pas de plage d'heures silencieuses dans la première version.
 
-### 3.2 Questions soumises par les agents via RustkinsMCP
+### 3.2 Questions soumises par les clients IA via l'API privée
 
 **Q-01 — Création**
-- Un agent appelle un outil du MCP, par exemple `ask_team`.
-- Le MCP authentifie le développeur, valide les arguments et appelle l'API privée du bot avec son identité d'acteur.
-- Le bot crée une question persistante et un message dans un canal Discord dédié, avec un thread de discussion.
+- Un client IA appelle `POST /internal/questions` avec son propre jeton d'accès configuré.
+- Le bot déduit l'identité du développeur depuis le jeton ; le client ne choisit pas librement l'auteur de la question.
+- Le bot enregistre la question avant de répondre, puis publie un message dans un canal Discord dédié avec un thread de discussion.
 - Contenu attendu : titre, question, contexte **explicitement transmis** et références utiles (PR / doc / Work Item).
 - Pas de capture automatique des conversations complètes des agents.
-- Retour au MCP : `question_id`, `status` et, si disponible, URL Discord.
+- Retour au client : `question_id`, `status` et, si disponible, URL Discord.
 
 **Q-02 — Discussion humaine**
 - Les trois développeurs peuvent répondre librement dans le thread.
@@ -88,11 +88,11 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 - La sélection d'un message contextuel permet d'éviter, pour ce flux, une lecture automatique de tous les messages du serveur.
 
 **Q-04 — Récupération de décision**
-- Un outil MCP, par exemple `get_team_question`, retourne `pending` ou `answered`, ainsi que la réponse enregistrée lorsqu'elle est validée.
-- Le MCP peut remettre la réponse à l'agent lors d'un nouvel appel. **La reprise automatique d'une session Codex / Claude Code n'est pas garantie**.
-- Une question peut éventuellement être annulée par son auteur via le MCP ou par un administrateur (opération contrôlée et auditée).
+- `GET /internal/questions/{questionId}` retourne `pending` ou `answered`, ainsi que la réponse enregistrée lorsqu'elle est validée.
+- Le client peut remettre la réponse à l'agent lors d'un nouvel appel. **La reprise automatique d'une session Codex / Claude Code n'est pas garantie**.
+- Une question peut éventuellement être annulée par son auteur via une future route explicite ou par un administrateur (opération contrôlée et auditée).
 
-**États :** `pending`, `answered`, `cancelled`, avec `publication_pending` comme état technique distinct si Discord est momentanément indisponible.
+**États D2 :** `pending` et `answered`. La publication et la notification Discord ont des états techniques distincts et des tentatives bornées. `cancelled` est réservé à une future route d'annulation.
 
 ### 3.3 GitHub Actions — notifications CI
 
@@ -144,19 +144,15 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 
 ## 4. Architecture cible
 
-Deux applications existant et évoluant indépendamment :
-1. `RustkinsMCP` (existant) : C#/.NET 10, Streamable HTTP `/mcp`, stockage propre, agents locaux.
-2. `RustkinsDiscordBot` (nouveau) : C#/.NET 10, bot Discord permanent, endpoint webhook GitHub, API privée MCP et stockage propre.
+Le bot et les clients IA évoluent indépendamment. `RustkinsDiscordBot` est un service C#/.NET 10 permanent avec webhook GitHub, API privée pour les clients IA et stockage propre.
 
 ```mermaid
 flowchart TB
-  Agents["Codex / Claude Code (3 développeurs)"] <-->|MCP HTTP| MCP["RustkinsMCP"]
-  MCP -->|API HTTP privée / questions| Bot["RustkinsDiscordBot"]
+  Agents["Codex / Claude Code (3 développeurs)"] -->|API HTTP privée / questions| Bot["RustkinsDiscordBot"]
   GitHub["GitHub Repos + Actions"] -->|Webhook HMAC| Bot
   Bot <-->|API GitHub| GitHub
   Bot <-->|Gateway + REST| Discord["Serveur Discord équipe"]
   Bot <--> DB[("SQLite bot")]
-  MCP <--> MCPDB[("Base MCP indépendante")]
   Product["Rustkins CI/CD (produit)"]
   GitHub -.->|héberge son code| Product
 ```
@@ -181,20 +177,19 @@ Le diagramme montre une dépendance de **développement** à GitHub ; le bot ne 
 
 Pourquoi SQLite : un service unique, trois utilisateurs, faible volume et pas de besoin multi-instance. Si un déploiement multi-réplicas devient nécessaire, la persistance et le traitement de jobs devront être reconsidérés.
 
-**Application GitHub :** créer une **GitHub App dédiée au bot**, distincte de celle de RustkinsMCP. Restreindre l'installation aux dépôts nécessaires, aux droits de lecture (PR, reviews, checks, GitHub Actions, métadonnées et commentaires si activés) et aux webhooks utiles. Les contrôles des runners d'organisation peuvent nécessiter des permissions complémentaires explicites.
+**Application GitHub :** créer une **GitHub App dédiée au bot**. Restreindre l'installation aux dépôts nécessaires, aux droits de lecture (PR, reviews, checks, GitHub Actions, métadonnées et commentaires si activés) et aux webhooks utiles. Les contrôles des runners d'organisation peuvent nécessiter des permissions complémentaires explicites.
 
-## 6. Intégration MCP <-> Bot (contrat initial)
+## 6. API privée des clients IA
 
-Les agents n'appellent **jamais directement** Discord. Ils utilisent les outils MCP, lesquels appellent une API interne du bot.
+Les agents n'appellent **jamais directement** Discord. Ils appellent une API interne du bot avec un jeton propre à leur développeur. Le bot résout l'identité et limite la lecture des questions à leur auteur.
 
 ### POST `/internal/questions`
 
-Authentification : identité de service MCP -> Bot + acteur issu de l'authentification MCP, jamais d'une identité librement fournie par l'agent.
+Authentification : jeton client IA associé en configuration à un login GitHub de l'équipe. Le jeton de service utilisé pour `/internal/status` ne permet pas de créer des questions.
 
 ```json
 {
-  "idempotency_key": "uuid",
-  "requested_by": "github-login-authentifie",
+  "idempotency_key": "550e8400-e29b-41d4-a716-446655440000",
   "title": "Stratégie d'annulation d'un job",
   "question": "Que doit-il se passer si ... ?",
   "context": "Résumé explicite de la situation",
@@ -244,7 +239,7 @@ Quand `pending`, le champ `answer` vaut `null`. Réponses normalisées, erreurs 
 
 **Canaux créés manuellement**, IDs renseignés par configuration (noms indicatifs) :
 - `#pull-requests` : messages PR et rappels.
-- `#ai-questions` : question MCP + thread de discussion.
+- `#ai-questions` : question d'un client IA + thread de discussion.
 - `#ci-alerts` : échec et récupération GitHub Actions.
 - `#dev-infrastructure` : runners hors ligne et jobs GitHub Actions bloqués.
 
@@ -262,7 +257,7 @@ Quand `pending`, le champ `answer` vaut `null`. Réponses normalisées, erreurs 
 
 ## 8. Modèle de données minimal du bot
 
-SQLite propre au bot ; aucune table partagée avec RustkinsMCP.
+SQLite propre au bot ; les clients IA n'accèdent qu'à l'API du bot.
 
 ```mermaid
 erDiagram
@@ -277,7 +272,7 @@ erDiagram
 | `TeamUser` | `discord_user_id` unique, `github_login`, actif, droit de valider |
 | `TrackedPr` | `repo_id` + `pr_number` uniques, `discord_channel_id`, `discord_message_id`, état GitHub, timestamps et compteurs de rappel |
 | `PrReminder` | PR, date, destinataires, résultat de l'envoi |
-| `AgentQuestion` | `id`, `idempotency_key` + identité appelante uniques, auteur MCP, titre, texte/contexte explicites, état, `thread_id`, timestamps |
+| `AgentQuestion` | `id`, `idempotency_key` + identité appelante uniques, auteur authentifié, titre, texte/contexte explicites, état, `thread_id`, timestamps |
 | `QuestionAnswer` | `question_id` unique, `message_id`, snapshot de la réponse, auteur, validateur, `validated_at` |
 | `CiWorkflowState` | clé dépôt/workflow/ref, dernier état, run/attempt, `last_notified_at` |
 | `InfrastructureAlert` | cible/type uniques, statut, première observation, dernière notification |
@@ -301,7 +296,7 @@ Pas de RabbitMQ, Kubernetes ou système de queue séparé uniquement pour ce pet
 ## 10. Sécurité et confidentialité
 
 - Endpoint GitHub public uniquement derrière HTTPS ; validation HMAC SHA-256 **obligatoire**.
-- API MCP -> bot **privée**, accessible via VPN/réseau interne, protégée par une identité de service dédiée (clé longue et rotative ou mécanisme équivalent).
+- API des clients IA **privée**, accessible via VPN/réseau interne, protégée par un jeton distinct pour chaque développeur.
 - Séparer clés du bot Discord, GitHub App et authentification interne ; aucun secret dans Git ni dans les logs.
 - Restreindre les installations GitHub App aux dépôts nécessaires ; permissions GitHub minimales (PR lecture, Actions lecture, métadonnées, selon besoins).
 - Autoriser uniquement les trois Discord IDs configurés à valider les réponses des questions.
@@ -330,6 +325,9 @@ GitHub__PrivateKeyPath
 GitHub__WebhookSecret
 GitHub__AllowedRepositories__0
 InternalApi__ServiceToken
+InternalApi__Clients__0__GitHubLogin
+InternalApi__Clients__0__Token
+InternalApi__MaxQuestionsPerHour=20
 ConnectionStrings__BotDb
 PullRequests__ReminderDelayHours=48
 PullRequests__ReminderIntervalHours=48
@@ -354,7 +352,7 @@ Valider les paramètres au démarrage. Ne pas afficher de secrets dans les journ
 - Volume persistant SQLite ; migrations EF Core exécutées au déploiement via étape contrôlée.
 - Gateway Discord en connexion sortante.
 - Endpoint webhook GitHub routé en HTTPS public via proxy avec limites de taille/rate limit.
-- API `/internal/*` accessible seulement depuis RustkinsMCP/VPN ; ne pas l'exposer au même public que le webhook.
+- API `/internal/*` accessible seulement depuis le réseau interne/VPN ; ne pas l'exposer au même public que le webhook.
 - Aucun port public direct pour SQLite, ni exposition d'un endpoint d'administration.
 - Logs structurés, healthchecks, sauvegarde et rotation des secrets documentées.
 
@@ -369,12 +367,12 @@ Valider les paramètres au démarrage. Ne pas afficher de secrets dans les journ
 - Une PR draft ou fermée ne reçoit pas de relance.
 - Les rappels utilisent les valeurs d'environnement, par défaut 48 h / 48 h / 2 rappels.
 
-### Questions MCP
-- `ask_team` crée une question durable et un thread Discord, avec retry en cas de panne.
+### Questions des clients IA
+- `POST /internal/questions` crée une question durable et un thread Discord, avec retry en cas de panne.
 - Même clé d'idempotence / même acteur = pas de duplication.
 - Une discussion libre dans le thread n'est jamais une décision validée.
 - Seule une commande contextuelle autorisée valide le contenu d'un message précis.
-- `get_team_question` retourne `pending` ou la réponse validée exacte.
+- `GET /internal/questions/{questionId}` retourne `pending` ou la réponse validée exacte au demandeur.
 - Redémarrage : la question et sa décision restent disponibles.
 
 ### GitHub Actions et infrastructure
@@ -402,7 +400,7 @@ Chaque jalon est testable indépendamment et ne correspond pas à une version du
 |---|---|
 | **D0 — Socle** | .NET 10, **NetCord**, SQLite, configuration, Docker, API interne authentifiée, tests |
 | **D1 — PR** | GitHub App dédiée, webhooks signés, messages PR, reviewers, checks/commentaires/reviews, relances |
-| **D2 — Questions MCP** | API privée, outils côté RustkinsMCP, threads Discord, validation contextuelle, restitution |
+| **D2 — Questions des clients IA** | API privée appelée directement par les agents, threads Discord, validation contextuelle, restitution |
 | **D3 — CI** | Échec/rétablissement GitHub Actions, noms de jobs et liens ; aucun log |
 | **D4 — Monitoring GitHub** | Runners offline/online et jobs en attente, seuils configurables, déduplication |
 
@@ -412,7 +410,7 @@ Il n'y a **pas** de jalon Azure Boards, ni de suivi d'infrastructure extérieur 
 
 **Choix actés :**
 1. **NetCord** + .NET 10 / ASP.NET Core.
-2. Une **GitHub App propre au bot**, indépendante de l'App RustkinsMCP.
+2. Une **GitHub App propre au bot** pour lire les dépôts et recevoir les webhooks.
 3. Canaux Discord créés manuellement ; ID de chaque canal en configuration.
 4. Mapping **Discord <-> GitHub** uniquement ; aucune identité Azure DevOps dans le bot.
 5. PR GitHub **en lecture seule** : statuts, checks, reviews, commentaires, lien ; pas de bouton de prise en charge ni d'approbation.
@@ -425,7 +423,7 @@ Il n'y a **pas** de jalon Azure Boards, ni de suivi d'infrastructure extérieur 
 **Valeurs à renseigner lors du déploiement (pas de décision d'architecture supplémentaire) :**
 - IDs réels de la guild, des canaux et des trois développeurs ; logins GitHub correspondants.
 - Liste des repositories suivis et installation/permissions de la GitHub App.
-- DNS, routes HTTPS et secret d'authentification interne MCP -> bot.
+- DNS, routes HTTPS et jetons d'authentification des clients IA.
 - Volume SQLite et emplacement des sauvegardes.
 
 Toute extension fonctionnelle au-delà de ce périmètre fait l'objet d'une décision explicite.
@@ -439,7 +437,6 @@ Toute extension fonctionnelle au-delà de ce périmètre fait l'objet d'une déc
 - GitHub — validation signatures : https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
 - GitHub — GitHub Actions jobs : https://docs.github.com/en/rest/actions/workflow-jobs
 - GitHub — runners self-hosted : https://docs.github.com/en/rest/actions/self-hosted-runners
-- RustkinsMCP — dépôt : https://github.com/Rustkins-Project/RustkinsMCP
 
 ---
 

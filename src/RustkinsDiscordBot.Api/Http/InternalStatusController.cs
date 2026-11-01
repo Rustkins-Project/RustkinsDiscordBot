@@ -7,7 +7,7 @@ namespace RustkinsDiscordBot.Api.Http;
 
 [ApiController]
 [Route("internal/status")]
-[Authorize(Policy = SecurityPolicies.McpService)]
+[Authorize(Policy = SecurityPolicies.InternalApi)]
 public sealed class InternalStatusController(TeamDirectory teamDirectory) : ControllerBase
 {
     [HttpGet]
