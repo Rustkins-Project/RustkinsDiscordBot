@@ -38,7 +38,7 @@ Une livraison GitHub est insérée dans SQLite avant la réponse HTTP. Le worker
 
 Les clients IA utilisent directement les endpoints privés `/internal/questions`. Chaque jeton client est associé en configuration à un login GitHub de l'équipe ; le corps HTTP ne choisit pas l'auteur. L'identité est la clé de portée de l'idempotence et limite la lecture des questions à leur demandeur. Le jeton de service historique reste réservé au contrôle `/internal/status`.
 
-La création écrit la question et sa publication en attente dans SQLite avant de répondre. Le worker publie le message et son thread Discord, puis conserve leurs identifiants ; un marqueur final permet de reprendre un envoi dont l'accusé local a été perdu. La commande contextuelle « Valider comme réponse » vérifie l'ID Discord du validateur, le thread et le message ciblé. La réponse est figée en transaction avant la mise à jour du message principal et de l'accusé dans le thread. Ces notifications sont réessayées séparément.
+La création écrit la question et sa publication en attente dans SQLite avant de répondre. Le worker publie le message et son thread Discord, puis conserve leurs identifiants ; un marqueur final permet de reprendre un envoi dont l'accusé local a été perdu. Les questions trop longues pour le message principal sont publiées intégralement en plusieurs parties dans le thread, chacune avec un marqueur de reprise. La commande contextuelle « Valider comme réponse » vérifie l'ID Discord du validateur, le thread et le message ciblé. La réponse est figée en transaction avant la mise à jour du message principal et de l'accusé dans le thread. Ces notifications sont réessayées séparément.
 
 ## Règle pour les jalons suivants
 

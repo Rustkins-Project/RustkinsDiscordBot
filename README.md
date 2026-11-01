@@ -16,7 +16,7 @@ Le proxy doit exposer uniquement `/webhooks/github` en HTTPS public et limiter l
 
 Chaque développeur dispose d'un jeton client IA associé à son login GitHub dans `InternalApi__Clients`. Renseigner `AI_CLIENT_0_GITHUB_LOGIN`, `AI_CLIENT_0_TOKEN` (32 caractères minimum) et `DISCORD_AGENT_QUESTIONS_CHANNEL_ID` dans `.env`. Le login doit figurer parmi les trois membres de `TEAM_USER_*`. `AI_QUESTIONS_MAX_PER_HOUR` limite les créations par client (20 par défaut). Ajouter d'autres clients avec les index `1`, `2`, etc. dans l'environnement du service. Les jetons donnent accès aux questions de leur seul propriétaire ; le jeton de service de `/internal/status` n'autorise pas ces routes.
 
-Un agent crée une question par `POST /internal/questions` avec `Authorization: Bearer <jeton client IA>` et un corps JSON comme ci-dessous. Le bot enregistre la question avant de répondre `202`, puis publie le message et le thread dans le canal configuré. `GET /internal/questions/{questionId}` renvoie l'état et la réponse validée lorsqu'elle existe.
+Un agent crée une question par `POST /internal/questions` avec `Authorization: Bearer <jeton client IA>` et un corps JSON comme ci-dessous. Le bot enregistre la question avant de répondre `202`, puis publie le message et le thread dans le canal configuré. Si la question dépasse un message Discord, son contenu intégral est publié en plusieurs parties dans le thread. `GET /internal/questions/{questionId}` renvoie l'état et la réponse validée lorsqu'elle existe.
 
 ```json
 {
