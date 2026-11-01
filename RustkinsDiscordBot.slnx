@@ -1,6 +1,9 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/RustkinsDiscordBot/RustkinsDiscordBot.csproj" />
+    <Project Path="src/RustkinsDiscordBot.Api/RustkinsDiscordBot.Api.csproj" />
+    <Project Path="src/RustkinsDiscordBot.Application/RustkinsDiscordBot.Application.csproj" />
+    <Project Path="src/RustkinsDiscordBot.Domain/RustkinsDiscordBot.Domain.csproj" />
+    <Project Path="src/RustkinsDiscordBot.Infrastructure/RustkinsDiscordBot.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/RustkinsDiscordBot.Tests/RustkinsDiscordBot.Tests.csproj" />

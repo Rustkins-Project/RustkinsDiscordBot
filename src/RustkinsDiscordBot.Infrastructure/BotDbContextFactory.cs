@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
-namespace RustkinsDiscordBot;
+namespace RustkinsDiscordBot.Infrastructure;
 
 public sealed class BotDbContextFactory : IDesignTimeDbContextFactory<BotDbContext>
 {

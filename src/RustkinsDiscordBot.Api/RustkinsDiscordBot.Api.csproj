@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="NetCord.Hosting" />
+    <PackageReference Include="Scalar.AspNetCore" />
+    <ProjectReference Include="..\RustkinsDiscordBot.Application\RustkinsDiscordBot.Application.csproj" />
+    <ProjectReference Include="..\RustkinsDiscordBot.Infrastructure\RustkinsDiscordBot.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

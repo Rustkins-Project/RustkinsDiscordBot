@@ -1,11 +1,16 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using RustkinsDiscordBot.Api.Http;
+using RustkinsDiscordBot.Application;
+using RustkinsDiscordBot.Infrastructure;
 
 namespace RustkinsDiscordBot.Tests;
 
@@ -14,67 +19,84 @@ public sealed class FoundationTests
     private const string ServiceToken = "test-service-token-with-at-least-32-chars";
 
     [Fact]
-    public void ConfigurationRejectsDuplicateTeamIdentities()
+    public void TeamDirectory_DuplicateLogin_RejectsConfiguration()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(TestConfiguration("Data Source=:memory:"))
-            .AddInMemoryCollection(
-                new Dictionary<string, string?> { ["Team:Users:2:GitHubLogin"] = "alice" }
-            )
-            .Build();
-
-        Assert.Throws<InvalidOperationException>(() =>
-            BotSettings.FromConfiguration(configuration)
+        Assert.Throws<ArgumentException>(() =>
+            new TeamDirectory([
+                new TeamMemberInput(200, "alice"),
+                new TeamMemberInput(201, "bob"),
+                new TeamMemberInput(202, "ALICE"),
+            ])
         );
     }
 
     [Fact]
-    public void ConfigurationUsesSpecifiedDefaultsAndRejectsInvalidThresholds()
+    public void TeamDirectory_ConfiguredMember_MapsLoginAndAllowsValidation()
     {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(TestConfiguration("Data Source=:memory:"))
-            .Build();
-        var settings = BotSettings.FromConfiguration(config);
-        Assert.Equal(48, settings.PullRequests.ReminderDelayHours);
-        Assert.Equal(2, settings.PullRequests.MaxAutomaticReminders);
-        Assert.Equal(0, settings.Retention.QuestionsDays);
+        var directory = new TeamDirectory([
+            new TeamMemberInput(200, "alice"),
+            new TeamMemberInput(201, "bob"),
+            new TeamMemberInput(202, "charlie"),
+        ]);
 
-        var invalid = new ConfigurationBuilder()
-            .AddInMemoryCollection(TestConfiguration("Data Source=:memory:"))
-            .AddInMemoryCollection(
-                new Dictionary<string, string?> { ["Monitoring:RunnerPollMinutes"] = "0" }
-            )
-            .Build();
-        Assert.Throws<InvalidOperationException>(() => BotSettings.FromConfiguration(invalid));
+        Assert.Equal(3, directory.Count);
+        Assert.Equal((ulong)200, directory.FindDiscordId("ALICE"));
+        Assert.True(directory.CanValidateAnswer(201));
+        Assert.False(directory.CanValidateAnswer(999));
     }
 
     [Fact]
-    public async Task InternalRouteRequiresTheServiceToken()
+    public async Task InternalStatus_InvalidCredentials_ReturnsUnauthorizedProblem()
     {
         using var fixture = new TestHost();
         using var client = fixture.Factory.CreateClient();
 
-        Assert.Equal(
-            HttpStatusCode.Unauthorized,
-            (await client.GetAsync("/internal/status")).StatusCode
-        );
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
-            "Bearer",
-            "wrong-token"
-        );
-        Assert.Equal(
-            HttpStatusCode.Unauthorized,
-            (await client.GetAsync("/internal/status")).StatusCode
-        );
+        foreach (var token in new string?[] { null, "wrong-token" })
+        {
+            client.DefaultRequestHeaders.Authorization = token is null
+                ? null
+                : new AuthenticationHeaderValue("Bearer", token);
+            using var response = await client.GetAsync("/internal/status");
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Equal("Bearer", response.Headers.WwwAuthenticate.Single().Scheme);
+            var problem = await response.Content.ReadFromJsonAsync<ProblemResponse>();
+            Assert.Equal("unauthenticated", problem?.ErrorCode);
+        }
+    }
+
+    [Fact]
+    public async Task InternalStatus_ValidCredentials_ReturnsConfiguredTeamCount()
+    {
+        using var fixture = new TestHost();
+        using var client = fixture.Factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer",
             ServiceToken
         );
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/internal/status")).StatusCode);
+
+        using var response = await client.GetAsync("/internal/status");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var status = await response.Content.ReadFromJsonAsync<InternalStatusResponse>();
+        Assert.Equal("available", status?.Status);
+        Assert.Equal(3, status?.TeamMembersConfigured);
     }
 
     [Fact]
-    public async Task ReadinessRequiresAppliedMigrationAndDataSurvivesNewContext()
+    public async Task OpenApi_DevelopmentDocument_DescribesInternalStatus()
+    {
+        using var fixture = new TestHost();
+        using var client = fixture.Factory.CreateClient();
+
+        using var response = await client.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(
+            document.RootElement.GetProperty("paths").TryGetProperty("/internal/status", out _)
+        );
+    }
+
+    [Fact]
+    public async Task Readiness_MigrationNotApplied_ReturnsUnavailableThenReady()
     {
         using var fixture = new TestHost();
         using var client = fixture.Factory.CreateClient();
@@ -88,24 +110,13 @@ public sealed class FoundationTests
         {
             var db = scope.ServiceProvider.GetRequiredService<BotDbContext>();
             await db.Database.MigrateAsync();
-            db.AgentQuestions.Add(
-                new AgentQuestion
-                {
-                    Id = Guid.NewGuid(),
-                    RequestedBy = "alice",
-                    IdempotencyKey = "key-1",
-                    Title = "Decision",
-                    Question = "Choose?",
-                    CreatedAt = DateTimeOffset.UtcNow,
-                }
-            );
-            await db.SaveChangesAsync();
+            await db.Database.MigrateAsync();
         }
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
         using var secondScope = fixture.Factory.Services.CreateScope();
         var secondDb = secondScope.ServiceProvider.GetRequiredService<BotDbContext>();
-        Assert.Equal("Decision", (await secondDb.AgentQuestions.SingleAsync()).Title);
+        Assert.Single(await secondDb.Database.GetAppliedMigrationsAsync());
     }
 
     private static IEnumerable<KeyValuePair<string, string?>> TestConfiguration(
@@ -116,12 +127,7 @@ public sealed class FoundationTests
             ["ConnectionStrings:BotDb"] = connectionString,
             ["Discord:BotToken"] =
                 "MTIzNDU2Nzg5MDEyMzQ1Njc4.MTIzNDU2.abcdefghijklmnopqrstuvwxyz0123456789",
-            ["Discord:GuildId"] = "100",
             ["Discord:EnableGateway"] = "false",
-            ["Discord:Channels:PullRequests"] = "101",
-            ["Discord:Channels:AgentQuestions"] = "102",
-            ["Discord:Channels:CiAlerts"] = "103",
-            ["Discord:Channels:Infrastructure"] = "104",
             ["InternalApi:ServiceToken"] = ServiceToken,
             ["Team:Users:0:DiscordId"] = "200",
             ["Team:Users:0:GitHubLogin"] = "alice",
@@ -130,6 +136,8 @@ public sealed class FoundationTests
             ["Team:Users:2:DiscordId"] = "202",
             ["Team:Users:2:GitHubLogin"] = "charlie",
         };
+
+    private sealed record ProblemResponse(string ErrorCode);
 
     private sealed class TestHost : IDisposable
     {
