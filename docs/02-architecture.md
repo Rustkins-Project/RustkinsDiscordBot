@@ -46,6 +46,10 @@ Le webhook signé ajoute les livraisons `workflow_run.completed` autorisées à 
 
 Le worker reprend les livraisons et notifications en attente après redémarrage. Avant d'annuler une alerte opposée encore non confirmée en SQLite, il vérifie son marqueur dans Discord : une alerte déjà visible est marquée comme envoyée, puis la transition produit sa notification de rétablissement ou de nouvel échec. L'adaptateur Discord recherche aussi le marqueur avant l'envoi pour éviter un doublon si l'accusé local a été perdu. Les jobs indisponibles n'empêchent pas l'alerte ; leurs logs ne sont jamais demandés.
 
+## D4 — Monitoring GitHub Actions
+
+`MonitoringWorker` interroge les runners d'organisation explicitement configurés et les jobs des dépôts autorisés. `GitHubMonitoringSource` utilise le jeton d'installation de la GitHub App et ne lit ni logs ni métriques système. `MonitoringCoordinator` réconcilie les marqueurs Discord des notifications non confirmées avant d'appliquer une nouvelle observation. `SqliteInfrastructureStore` enregistre les observations, épisodes et notifications dans une transaction ; le premier `queued` observé fixe le départ du seuil. Une réponse GitHub incomplète ou en erreur n'efface aucun état. L'adaptateur Discord publie uniquement dans le canal infrastructure avec les mentions désactivées.
+
 ## Règle pour les jalons suivants
 
 Un nouveau flux commence par un cas d'usage dans Application, avec ses entrées, sorties et dépendances nécessaires. Domain reçoit ses invariants métier ; Infrastructure implémente les accès SQLite/GitHub/Discord ; API adapte HTTP ou Gateway. Les livraisons GitHub et les publications Discord qui doivent survivre à un redémarrage utiliseront une opération durable enregistrée dans la même transaction que l'état local, avec reprise et déduplication. Les traitements périodiques seront ajoutés lorsqu'un jalon les exige. Les bibliothèques de médiation et de validation seront introduites seulement si les cas d'usage en tirent une valeur concrète.
