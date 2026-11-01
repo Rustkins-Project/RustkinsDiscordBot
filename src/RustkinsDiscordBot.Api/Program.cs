@@ -11,6 +11,7 @@ using RustkinsDiscordBot.Api.Http;
 using RustkinsDiscordBot.Api.Monitoring;
 using RustkinsDiscordBot.Api.PullRequests;
 using RustkinsDiscordBot.Api.Questions;
+using RustkinsDiscordBot.Api.Retention;
 using RustkinsDiscordBot.Api.Security;
 using RustkinsDiscordBot.Application;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
@@ -23,6 +24,7 @@ using RustkinsDiscordBot.Infrastructure.GitHub;
 using RustkinsDiscordBot.Infrastructure.Monitoring;
 using RustkinsDiscordBot.Infrastructure.PullRequests;
 using RustkinsDiscordBot.Infrastructure.Questions;
+using RustkinsDiscordBot.Infrastructure.Retention;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -71,6 +73,19 @@ builder
     )
     .ValidateOnStart();
 builder.Services.AddOptions<TeamOptions>().BindConfiguration(TeamOptions.SectionName);
+builder
+    .Services.AddOptions<RetentionOptions>()
+    .BindConfiguration(RetentionOptions.SectionName)
+    .Validate(
+        options =>
+            options.ClosedPrDays > 0
+            && options.WebhookDeliveryDays > 0
+            && options.NotificationHistoryDays > 0
+            && options.AuditDays > 0
+            && options.QuestionsDays >= 0,
+        "Retention periods are invalid."
+    )
+    .ValidateOnStart();
 builder
     .Services.AddOptions<MonitoringOptions>()
     .BindConfiguration(MonitoringOptions.SectionName)
@@ -132,6 +147,7 @@ builder.Services.AddScoped<IQuestionStore, SqliteQuestionStore>();
 builder.Services.AddScoped<IWorkflowStore, SqliteWorkflowStore>();
 builder.Services.AddScoped<IInfrastructureStore, SqliteInfrastructureStore>();
 builder.Services.AddScoped<IGitHubMonitoringSource, GitHubMonitoringSource>();
+builder.Services.AddScoped<SqliteRetentionStore>();
 builder.Services.AddScoped<IInfrastructureMessages, DiscordInfrastructureMessages>();
 builder.Services.AddScoped<MonitoringCoordinator>();
 builder.Services.AddScoped<QuestionWorkflow>();
@@ -144,6 +160,7 @@ builder.Services.AddScoped<IWorkflowJobs, GitHubWorkflowJobs>();
 builder.Services.AddHostedService<QuestionWorker>();
 builder.Services.AddHostedService<WorkflowWorker>();
 builder.Services.AddHostedService<MonitoringWorker>();
+builder.Services.AddHostedService<RetentionWorker>();
 builder.Services.AddHostedService<QuestionCommandRegistrar>();
 builder.Services.AddGatewayHandler<AnswerInteractionHandler>();
 builder.Services.AddHttpClient<GitHubApiClient>(client =>

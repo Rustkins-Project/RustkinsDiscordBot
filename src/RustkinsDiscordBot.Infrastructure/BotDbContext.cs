@@ -16,6 +16,7 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
     public DbSet<QueuedJobRow> QueuedJobs => Set<QueuedJobRow>();
     public DbSet<InfrastructureNotificationRow> InfrastructureNotifications =>
         Set<InfrastructureNotificationRow>();
+    public DbSet<AuditEventRow> AuditEvents => Set<AuditEventRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -65,6 +66,7 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
             .HasKey(row => new { row.Organization, row.RunnerId });
         modelBuilder.Entity<QueuedJobRow>().HasKey(row => new { row.Repository, row.JobId });
         modelBuilder.Entity<InfrastructureNotificationRow>().HasKey(row => row.Id);
+        modelBuilder.Entity<AuditEventRow>().HasKey(row => row.Id);
         modelBuilder
             .Entity<InfrastructureNotificationRow>()
             .HasIndex(row => new
@@ -124,8 +126,19 @@ public sealed class TrackedPrRow
     public long? DiscordMessageId { get; set; }
     public string State { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? ClosedAt { get; set; }
     public DateTimeOffset? LastRemindedAt { get; set; }
     public int ReminderCount { get; set; }
+}
+
+public sealed class AuditEventRow
+{
+    public Guid Id { get; set; }
+    public long ActorDiscordId { get; set; }
+    public string Action { get; set; } = "";
+    public string Outcome { get; set; } = "";
+    public string Reference { get; set; } = "";
+    public DateTimeOffset OccurredAt { get; set; }
 }
 
 public sealed class GitHubDeliveryRow

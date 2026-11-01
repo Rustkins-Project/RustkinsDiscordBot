@@ -122,7 +122,7 @@ public sealed class FoundationTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
         using var secondScope = fixture.Factory.Services.CreateScope();
         var secondDb = secondScope.ServiceProvider.GetRequiredService<BotDbContext>();
-        Assert.Equal(5, (await secondDb.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(6, (await secondDb.Database.GetAppliedMigrationsAsync()).Count());
     }
 
     [Fact]
@@ -380,6 +380,11 @@ public sealed class FoundationTests
                     default
                 )
             );
+            var audit = await db.AuditEvents.ToListAsync();
+            Assert.Equal(5, audit.Count);
+            Assert.Equal(1, audit.Count(row => row.Outcome == "accepted"));
+            Assert.Equal(4, audit.Count(row => row.Outcome == "rejected"));
+            Assert.All(audit, row => Assert.Equal("question.answer.validate", row.Action));
         }
         using var answered = await client.GetAsync($"/internal/questions/{created!.QuestionId}");
         var result = await answered.Content.ReadFromJsonAsync<QuestionResponse>();
@@ -514,6 +519,12 @@ public sealed class FoundationTests
                             == typeof(RustkinsDiscordBot.Api.Monitoring.MonitoringWorker)
                     );
                     services.Remove(monitoringWorker);
+                    var retentionWorker = services.Single(descriptor =>
+                        descriptor.ServiceType == typeof(IHostedService)
+                        && descriptor.ImplementationType
+                            == typeof(RustkinsDiscordBot.Api.Retention.RetentionWorker)
+                    );
+                    services.Remove(retentionWorker);
                 });
             });
         }
