@@ -1,0 +1,77 @@
+using RustkinsDiscordBot.Application.Questions;
+
+namespace RustkinsDiscordBot.Api.Questions;
+
+public sealed class QuestionWorker(IServiceScopeFactory scopes, ILogger<QuestionWorker> logger)
+    : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        do
+        {
+            try
+            {
+                await ProcessAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Question worker cycle failed");
+            }
+        } while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    public async Task ProcessAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<IQuestionStore>();
+        var workflow = scope.ServiceProvider.GetRequiredService<QuestionWorkflow>();
+        var now = DateTimeOffset.UtcNow;
+        foreach (var question in await store.GetDuePublicationsAsync(now, cancellationToken))
+        {
+            try
+            {
+                await workflow.PublishAsync(question, cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(
+                    exception,
+                    "Question publication failed for {QuestionId}",
+                    question.Id
+                );
+                await store.FailPublicationAsync(
+                    question.Id,
+                    now,
+                    exception.GetType().Name,
+                    cancellationToken
+                );
+            }
+        }
+        foreach (var question in await store.GetDueAnswerNoticesAsync(now, cancellationToken))
+        {
+            try
+            {
+                await workflow.NotifyAnsweredAsync(question, cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning(
+                    exception,
+                    "Question answer notice failed for {QuestionId}",
+                    question.Id
+                );
+                await store.FailAnswerNoticeAsync(
+                    question.Id,
+                    now,
+                    exception.GetType().Name,
+                    cancellationToken
+                );
+            }
+        }
+    }
+}

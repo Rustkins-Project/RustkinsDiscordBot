@@ -1,3 +1,6 @@
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using NetCord.Gateway;
@@ -5,11 +8,14 @@ using NetCord.Hosting.Gateway;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Api.Http;
 using RustkinsDiscordBot.Api.PullRequests;
+using RustkinsDiscordBot.Api.Questions;
 using RustkinsDiscordBot.Api.Security;
 using RustkinsDiscordBot.Application;
 using RustkinsDiscordBot.Application.PullRequests;
+using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.PullRequests;
+using RustkinsDiscordBot.Infrastructure.Questions;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -31,16 +37,28 @@ builder
         options =>
             !string.IsNullOrWhiteSpace(options.BotToken)
             && options.GuildId > 0
-            && options.Channels.PullRequests > 0,
-        "Discord bot token, guild and pull request channel are required."
+            && options.Channels.PullRequests > 0
+            && options.Channels.AgentQuestions > 0,
+        "Discord bot token, guild, pull request and question channels are required."
     )
     .ValidateOnStart();
 builder
     .Services.AddOptions<InternalApiOptions>()
     .BindConfiguration(InternalApiOptions.SectionName)
     .Validate(
-        options => options.ServiceToken.Length >= 32,
-        "InternalApi:ServiceToken must contain at least 32 characters."
+        options =>
+            options.ServiceToken.Length >= 32
+            && options.Clients.Count > 0
+            && options.Clients.All(client =>
+                client.Token.Length >= 32 && !string.IsNullOrWhiteSpace(client.GitHubLogin)
+            )
+            && options
+                .Clients.Select(client => client.Token)
+                .Distinct(StringComparer.Ordinal)
+                .Count() == options.Clients.Count
+            && options.Clients.All(client => client.Token != options.ServiceToken)
+            && options.MaxQuestionsPerHour > 0,
+        "InternalApi service token and at least one unique AI client credential are required."
     )
     .ValidateOnStart();
 builder.Services.AddOptions<TeamOptions>().BindConfiguration(TeamOptions.SectionName);
@@ -79,8 +97,14 @@ builder.Services.AddDbContext<BotDbContext>(
         options.UseSqlite(services.GetRequiredService<IOptions<DatabaseOptions>>().Value.BotDb)
 );
 builder.Services.AddScoped<IPullRequestStore, SqlitePullRequestStore>();
+builder.Services.AddScoped<IQuestionStore, SqliteQuestionStore>();
+builder.Services.AddScoped<QuestionWorkflow>();
 builder.Services.AddScoped<PullRequestCoordinator>();
 builder.Services.AddScoped<IPullRequestMessages, DiscordPullRequestMessages>();
+builder.Services.AddScoped<IQuestionMessages, DiscordQuestionMessages>();
+builder.Services.AddHostedService<QuestionWorker>();
+builder.Services.AddHostedService<QuestionCommandRegistrar>();
+builder.Services.AddGatewayHandler<AnswerInteractionHandler>();
 builder.Services.AddHttpClient<IPullRequestSource, GitHubPullRequestSource>(client =>
 {
     client.BaseAddress = new Uri("https://api.github.com/");
@@ -100,6 +124,43 @@ builder.Services.AddDiscordGateway(
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy(
+        "QuestionCreation",
+        context =>
+            RateLimitPartition.GetFixedWindowLimiter(
+                context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = context
+                        .RequestServices.GetRequiredService<IOptions<InternalApiOptions>>()
+                        .Value.MaxQuestionsPerHour,
+                    Window = TimeSpan.FromHours(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true,
+                }
+            )
+    );
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await context
+            .HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>()
+            .WriteAsync(
+                new ProblemDetailsContext
+                {
+                    HttpContext = context.HttpContext,
+                    ProblemDetails = ApiProblem.Create(
+                        context.HttpContext,
+                        429,
+                        "Question rate limit reached",
+                        "rate_limited"
+                    ),
+                }
+            );
+    };
+});
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder
     .Services.AddAuthentication(ServiceTokenAuthenticationHandler.SchemeName)
@@ -109,7 +170,8 @@ builder
     >(ServiceTokenAuthenticationHandler.SchemeName, _ => { });
 builder
     .Services.AddAuthorizationBuilder()
-    .AddPolicy(SecurityPolicies.McpService, policy => policy.RequireAuthenticatedUser());
+    .AddPolicy(SecurityPolicies.InternalApi, policy => policy.RequireAuthenticatedUser())
+    .AddPolicy(SecurityPolicies.AiClient, policy => policy.RequireClaim("ai_client", "true"));
 
 var app = builder.Build();
 
@@ -124,6 +186,7 @@ _ = app.Services.GetRequiredService<TeamDirectory>();
 app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 if (app.Environment.IsDevelopment())
 {

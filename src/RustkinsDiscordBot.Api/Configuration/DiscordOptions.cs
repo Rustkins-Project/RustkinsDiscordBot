@@ -13,4 +13,5 @@ public sealed class DiscordOptions
 public sealed class DiscordChannelOptions
 {
     public ulong PullRequests { get; set; }
+    public ulong AgentQuestions { get; set; }
 }

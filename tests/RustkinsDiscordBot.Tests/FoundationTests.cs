@@ -13,7 +13,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using RustkinsDiscordBot.Api.Http;
+using RustkinsDiscordBot.Api.Questions;
 using RustkinsDiscordBot.Application;
+using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Infrastructure;
 
 namespace RustkinsDiscordBot.Tests;
@@ -120,7 +122,7 @@ public sealed class FoundationTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
         using var secondScope = fixture.Factory.Services.CreateScope();
         var secondDb = secondScope.ServiceProvider.GetRequiredService<BotDbContext>();
-        Assert.Equal(2, (await secondDb.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(3, (await secondDb.Database.GetAppliedMigrationsAsync()).Count());
     }
 
     [Fact]
@@ -178,8 +180,166 @@ public sealed class FoundationTests
         }
     }
 
+    [Fact]
+    public async Task Questions_DirectAiClient_IsIdempotentAndReturnsValidatedAnswer()
+    {
+        using var fixture = new TestHost();
+        using var client = fixture.Factory.CreateClient();
+        using (var scope = fixture.Factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<BotDbContext>().Database.MigrateAsync();
+        var key = Guid.NewGuid();
+        var input = new
+        {
+            idempotency_key = key,
+            title = "Décision de test",
+            question = "Quelle option choisir ?",
+            context = "Deux options documentées.",
+            references = new[]
+            {
+                new { label = "PR", url = "https://github.com/Rustkins/bot/pull/7" },
+            },
+        };
+        Assert.Equal(
+            HttpStatusCode.Unauthorized,
+            (await client.PostAsJsonAsync("/internal/questions", input)).StatusCode
+        );
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            ServiceToken
+        );
+        Assert.Equal(
+            HttpStatusCode.Forbidden,
+            (await client.PostAsJsonAsync("/internal/questions", input)).StatusCode
+        );
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            "test-ai-client-token-with-at-least-32-chars"
+        );
+        using var invalid = await client.PostAsJsonAsync(
+            "/internal/questions",
+            new
+            {
+                idempotency_key = Guid.NewGuid(),
+                title = input.title,
+                question = input.question,
+                context = input.context,
+                references = new[] { new { label = "unsafe", url = "http://example.com" } },
+            }
+        );
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+        using var first = await client.PostAsJsonAsync("/internal/questions", input);
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        var created = await first.Content.ReadFromJsonAsync<QuestionResponse>();
+        Assert.Equal("pending", created?.Status);
+        Assert.Null(created?.DiscordThreadUrl);
+        using var duplicate = await client.PostAsJsonAsync("/internal/questions", input);
+        Assert.Equal(
+            created?.QuestionId,
+            (await duplicate.Content.ReadFromJsonAsync<QuestionResponse>())?.QuestionId
+        );
+        using var changed = await client.PostAsJsonAsync(
+            "/internal/questions",
+            new
+            {
+                idempotency_key = key,
+                title = "Autre titre",
+                question = input.question,
+                context = input.context,
+                references = input.references,
+            }
+        );
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BotDbContext>();
+            Assert.Single(await db.AgentQuestions.ToListAsync());
+            var store = scope.ServiceProvider.GetRequiredService<IQuestionStore>();
+            await store.MarkPublishedAsync(
+                created!.QuestionId,
+                new QuestionMessageLocation(456, 124, 900, 901),
+                default
+            );
+            var workflow = scope.ServiceProvider.GetRequiredService<QuestionWorkflow>();
+            Assert.False(
+                await workflow.AnswerAsync(
+                    new AnswerSelection(456, 901, 902, "Décision", 200, 999),
+                    default
+                )
+            );
+            Assert.False(
+                await workflow.AnswerAsync(
+                    new AnswerSelection(456, 999, 902, "Décision", 200, 201),
+                    default
+                )
+            );
+            Assert.False(
+                await workflow.AnswerAsync(
+                    new AnswerSelection(456, 901, 902, "  ", 200, 201),
+                    default
+                )
+            );
+            Assert.True(
+                await workflow.AnswerAsync(
+                    new AnswerSelection(456, 901, 902, "Décision exacte", 200, 201),
+                    default
+                )
+            );
+            Assert.False(
+                await workflow.AnswerAsync(
+                    new AnswerSelection(456, 901, 903, "Autre", 200, 201),
+                    default
+                )
+            );
+        }
+        using var answered = await client.GetAsync($"/internal/questions/{created!.QuestionId}");
+        var result = await answered.Content.ReadFromJsonAsync<QuestionResponse>();
+        Assert.Equal("answered", result?.Status);
+        Assert.Equal("Décision exacte", result?.Answer?.Content);
+        Assert.Equal("https://discord.com/channels/456/901/902", result?.Answer?.DiscordMessageUrl);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            "test-bob-ai-client-token-with-at-least-32-chars"
+        );
+        Assert.Equal(
+            HttpStatusCode.NotFound,
+            (await client.GetAsync($"/internal/questions/{created.QuestionId}")).StatusCode
+        );
+    }
+
+    [Fact]
+    public async Task Questions_RateLimit_ReturnsExplicit429()
+    {
+        using var fixture = new TestHost(1);
+        using var client = fixture.Factory.CreateClient();
+        using (var scope = fixture.Factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<BotDbContext>().Database.MigrateAsync();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            "test-ai-client-token-with-at-least-32-chars"
+        );
+        var input = new
+        {
+            idempotency_key = Guid.NewGuid(),
+            title = "Test",
+            question = "Une question ?",
+            context = "Contexte",
+            references = Array.Empty<object>(),
+        };
+        Assert.Equal(
+            HttpStatusCode.Accepted,
+            (await client.PostAsJsonAsync("/internal/questions", input)).StatusCode
+        );
+        using var rejected = await client.PostAsJsonAsync("/internal/questions", input);
+        Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+        Assert.Equal(
+            "rate_limited",
+            (await rejected.Content.ReadFromJsonAsync<ProblemResponse>())?.ErrorCode
+        );
+    }
+
     private static IEnumerable<KeyValuePair<string, string?>> TestConfiguration(
-        string connectionString
+        string connectionString,
+        int maxQuestionsPerHour
     ) =>
         new Dictionary<string, string?>
         {
@@ -188,12 +348,18 @@ public sealed class FoundationTests
                 "MTIzNDU2Nzg5MDEyMzQ1Njc4.MTIzNDU2.abcdefghijklmnopqrstuvwxyz0123456789",
             ["Discord:EnableGateway"] = "false",
             ["InternalApi:ServiceToken"] = ServiceToken,
+            ["InternalApi:Clients:0:GitHubLogin"] = "alice",
+            ["InternalApi:Clients:0:Token"] = "test-ai-client-token-with-at-least-32-chars",
+            ["InternalApi:Clients:1:GitHubLogin"] = "bob",
+            ["InternalApi:Clients:1:Token"] = "test-bob-ai-client-token-with-at-least-32-chars",
+            ["InternalApi:MaxQuestionsPerHour"] = maxQuestionsPerHour.ToString(),
             ["GitHub:AppId"] = "1",
             ["GitHub:InstallationId"] = "1",
             ["GitHub:PrivateKeyPath"] = "test.pem",
             ["GitHub:WebhookSecret"] = "test-webhook-secret",
             ["GitHub:AllowedRepositories:0"] = "Rustkins/bot",
             ["Discord:Channels:PullRequests"] = "123",
+            ["Discord:Channels:AgentQuestions"] = "124",
             ["Discord:GuildId"] = "456",
             ["Team:Users:0:DiscordId"] = "200",
             ["Team:Users:0:GitHubLogin"] = "alice",
@@ -214,14 +380,14 @@ public sealed class FoundationTests
 
         public WebApplicationFactory<Program> Factory { get; }
 
-        public TestHost()
+        public TestHost(int maxQuestionsPerHour = 20)
         {
             Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
             {
                 builder.ConfigureAppConfiguration(
                     (_, config) =>
                         config.AddInMemoryCollection(
-                            TestConfiguration($"Data Source={_databasePath}")
+                            TestConfiguration($"Data Source={_databasePath}", maxQuestionsPerHour)
                         )
                 );
                 builder.ConfigureTestServices(services =>
@@ -238,6 +404,12 @@ public sealed class FoundationTests
                             == typeof(RustkinsDiscordBot.Api.PullRequests.PullRequestWorker)
                     );
                     services.Remove(worker);
+                    var questionWorker = services.Single(descriptor =>
+                        descriptor.ServiceType == typeof(IHostedService)
+                        && descriptor.ImplementationType
+                            == typeof(RustkinsDiscordBot.Api.Questions.QuestionWorker)
+                    );
+                    services.Remove(questionWorker);
                 });
             });
         }
