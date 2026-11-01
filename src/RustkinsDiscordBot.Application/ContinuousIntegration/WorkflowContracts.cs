@@ -34,6 +34,11 @@ public interface IWorkflowStore
         DateTimeOffset now,
         CancellationToken cancellationToken
     );
+    Task<IReadOnlyList<WorkflowNotification>> GetUnconfirmedNotificationsAsync(
+        WorkflowRun run,
+        string kind,
+        CancellationToken cancellationToken
+    );
     Task CompleteNotificationAsync(Guid id, CancellationToken cancellationToken);
     Task FailNotificationAsync(
         Guid id,
@@ -53,6 +58,7 @@ public interface IWorkflowJobs
 
 public interface IWorkflowMessages
 {
+    Task<bool> ExistsAsync(WorkflowNotification notification, CancellationToken cancellationToken);
     Task SendAsync(WorkflowNotification notification, CancellationToken cancellationToken);
 }
 
@@ -67,9 +73,28 @@ public sealed class WorkflowCoordinator(
         CancellationToken cancellationToken
     )
     {
+        var obsolete = await store.IsObsoleteAsync(delivery.Run, cancellationToken);
+        if (!obsolete)
+        {
+            var opposite = delivery.Run.Conclusion switch
+            {
+                "failure" => "recovery",
+                "success" => "failure",
+                _ => null,
+            };
+            if (opposite is not null)
+                foreach (
+                    var notification in await store.GetUnconfirmedNotificationsAsync(
+                        delivery.Run,
+                        opposite,
+                        cancellationToken
+                    )
+                )
+                    if (await messages.ExistsAsync(notification, cancellationToken))
+                        await store.CompleteNotificationAsync(notification.Id, cancellationToken);
+        }
         var failedJobs =
-            delivery.Run.Conclusion == "failure"
-            && !await store.IsObsoleteAsync(delivery.Run, cancellationToken)
+            delivery.Run.Conclusion == "failure" && !obsolete
                 ? await jobs.GetFailedJobsAsync(delivery.Run, cancellationToken)
                 : [];
         await store.ApplyAsync(delivery, failedJobs, cancellationToken);

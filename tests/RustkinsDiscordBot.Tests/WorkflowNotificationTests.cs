@@ -111,6 +111,47 @@ public sealed class WorkflowNotificationTests
         Assert.Empty(await database.PendingAsync());
     }
 
+    [Fact]
+    public async Task DiscordMarker_ReconcilesUnconfirmedFailureAndRecoveryBeforeOppositeTransition()
+    {
+        using var database = new Database();
+        await database.MigrateAsync();
+        await database.ApplyAsync(Run(1, 1, "failure"), ["build"]);
+        var failure = Assert.Single(await database.PendingAsync());
+        var messages = new ExistingMessages();
+        messages.MarkSent(failure.Id);
+
+        await using (var db = database.Context())
+        {
+            var store = new SqliteWorkflowStore(db);
+            var success = Run(2, 1, "success");
+            var id = Guid.NewGuid();
+            await store.EnqueueAsync(id, success, default);
+            var coordinator = new WorkflowCoordinator(store, new StaticJobs(), messages);
+            await coordinator.ProcessDeliveryAsync(
+                new PendingWorkflowDelivery(id, success),
+                default
+            );
+        }
+        var recovery = Assert.Single(await database.PendingAsync());
+        Assert.Equal("recovery", recovery.Kind);
+        messages.MarkSent(recovery.Id);
+
+        await using (var db = database.Context())
+        {
+            var store = new SqliteWorkflowStore(db);
+            var again = Run(3, 1, "failure");
+            var id = Guid.NewGuid();
+            await store.EnqueueAsync(id, again, default);
+            var coordinator = new WorkflowCoordinator(store, new StaticJobs(), messages);
+            await coordinator.ProcessDeliveryAsync(new PendingWorkflowDelivery(id, again), default);
+        }
+        var nextFailure = Assert.Single(await database.PendingAsync());
+        Assert.Equal("failure", nextFailure.Kind);
+        await using var check = database.Context();
+        Assert.Equal(2, await check.CiNotifications.CountAsync(row => row.State == "completed"));
+    }
+
     private static WorkflowRun Run(int number, int attempt, string conclusion) =>
         new(
             42,
@@ -188,9 +229,39 @@ public sealed class WorkflowNotificationTests
 
     private sealed class UnusedMessages : IWorkflowMessages
     {
+        public Task<bool> ExistsAsync(
+            WorkflowNotification notification,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException("Obsolete runs must not read Discord messages.");
+
         public Task SendAsync(
             WorkflowNotification notification,
             CancellationToken cancellationToken
         ) => throw new InvalidOperationException("No notification should be sent.");
+    }
+
+    private sealed class ExistingMessages : IWorkflowMessages
+    {
+        private readonly HashSet<Guid> _sent = [];
+
+        public void MarkSent(Guid id) => _sent.Add(id);
+
+        public Task<bool> ExistsAsync(
+            WorkflowNotification notification,
+            CancellationToken cancellationToken
+        ) => Task.FromResult(_sent.Contains(notification.Id));
+
+        public Task SendAsync(
+            WorkflowNotification notification,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException("Reconciliation must not send a message.");
+    }
+
+    private sealed class StaticJobs : IWorkflowJobs
+    {
+        public Task<IReadOnlyList<string>> GetFailedJobsAsync(
+            WorkflowRun run,
+            CancellationToken cancellationToken
+        ) => Task.FromResult<IReadOnlyList<string>>(["build"]);
     }
 }

@@ -193,19 +193,34 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
             )
             .OrderBy(row => row.CreatedAt)
             .Take(20)
-            .Select(row => new WorkflowNotification(
-                row.Id,
-                ToRun(row),
-                row.Kind,
-                JsonSerializer.Deserialize<string[]>(row.FailedJobsJson) ?? []
-            ))
+            .Select(ToNotification)
             .ToArray();
     }
+
+    public async Task<IReadOnlyList<WorkflowNotification>> GetUnconfirmedNotificationsAsync(
+        WorkflowRun run,
+        string kind,
+        CancellationToken cancellationToken
+    ) =>
+        (
+            await db
+                .CiNotifications.AsNoTracking()
+                .Where(row =>
+                    row.RepositoryId == run.RepositoryId
+                    && row.WorkflowId == run.WorkflowId
+                    && row.RefKey == run.RefKey
+                    && row.Kind == kind
+                    && (row.State == "pending" || row.State == "failed")
+                )
+                .ToListAsync(cancellationToken)
+        )
+            .Select(ToNotification)
+            .ToArray();
 
     public async Task CompleteNotificationAsync(Guid id, CancellationToken cancellationToken)
     {
         var row = await db.CiNotifications.FindAsync([id], cancellationToken);
-        if (row is null || row.State != "pending")
+        if (row is null || row.State is not ("pending" or "failed"))
             return;
         row.State = "completed";
         row.SentAt = DateTimeOffset.UtcNow;
@@ -286,5 +301,13 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
             row.Conclusion,
             row.HeadSha,
             row.Url
+        );
+
+    private static WorkflowNotification ToNotification(CiNotificationRow row) =>
+        new(
+            row.Id,
+            ToRun(row),
+            row.Kind,
+            JsonSerializer.Deserialize<string[]>(row.FailedJobsJson) ?? []
         );
 }

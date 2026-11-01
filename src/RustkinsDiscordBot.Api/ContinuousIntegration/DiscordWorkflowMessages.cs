@@ -15,14 +15,8 @@ public sealed class DiscordWorkflowMessages(RestClient client, IOptions<DiscordO
     )
     {
         var channelId = options.Value.Channels.CiAlerts;
-        var marker = Marker(notification.Id);
-        var bot = await client.GetCurrentUserAsync(cancellationToken: cancellationToken);
-        await foreach (var message in client.GetMessagesAsync(channelId))
-            if (
-                message.Author.Id == bot.Id
-                && message.Content.EndsWith(marker, StringComparison.Ordinal)
-            )
-                return;
+        if (await ExistsAsync(notification, cancellationToken))
+            return;
         await client.SendMessageAsync(
             channelId,
             new MessageProperties()
@@ -30,6 +24,23 @@ public sealed class DiscordWorkflowMessages(RestClient client, IOptions<DiscordO
                 .WithAllowedMentions(AllowedMentionsProperties.None),
             cancellationToken: cancellationToken
         );
+    }
+
+    public async Task<bool> ExistsAsync(
+        WorkflowNotification notification,
+        CancellationToken cancellationToken
+    )
+    {
+        var channelId = options.Value.Channels.CiAlerts;
+        var marker = Marker(notification.Id);
+        var bot = await client.GetCurrentUserAsync(cancellationToken: cancellationToken);
+        await foreach (var message in client.GetMessagesAsync(channelId))
+            if (
+                message.Author.Id == bot.Id
+                && message.Content.EndsWith(marker, StringComparison.Ordinal)
+            )
+                return true;
+        return false;
     }
 
     public static string Format(WorkflowNotification notification)

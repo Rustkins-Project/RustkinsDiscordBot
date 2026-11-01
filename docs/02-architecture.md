@@ -44,7 +44,7 @@ La création écrit la question et sa publication en attente dans SQLite avant d
 
 Le webhook signé ajoute les livraisons `workflow_run.completed` autorisées à SQLite. `WorkflowCoordinator` dans Application lit les noms des jobs échoués sur la tentative concernée, puis `SqliteWorkflowStore` applique la transition d'état et crée la notification à envoyer dans la même transaction. L'ordre `run_number` puis `run_attempt` ignore les doublons et les événements anciens. Un échec non encore envoyé est annulé si le succès arrive avant la publication ; un échec déjà annoncé donne lieu à un seul message de rétablissement. Les conclusions `cancelled` ne modifient pas l'état de succès ou d'échec.
 
-Le worker reprend les livraisons et notifications en attente après redémarrage. L'adaptateur Discord recherche un marqueur final avant l'envoi pour éviter un doublon si l'accusé local a été perdu. Les jobs indisponibles n'empêchent pas l'alerte ; leurs logs ne sont jamais demandés.
+Le worker reprend les livraisons et notifications en attente après redémarrage. Avant d'annuler une alerte opposée encore non confirmée en SQLite, il vérifie son marqueur dans Discord : une alerte déjà visible est marquée comme envoyée, puis la transition produit sa notification de rétablissement ou de nouvel échec. L'adaptateur Discord recherche aussi le marqueur avant l'envoi pour éviter un doublon si l'accusé local a été perdu. Les jobs indisponibles n'empêchent pas l'alerte ; leurs logs ne sont jamais demandés.
 
 ## Règle pour les jalons suivants
 
