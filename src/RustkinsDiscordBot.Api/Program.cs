@@ -4,9 +4,12 @@ using NetCord.Gateway;
 using NetCord.Hosting.Gateway;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Api.Http;
+using RustkinsDiscordBot.Api.PullRequests;
 using RustkinsDiscordBot.Api.Security;
 using RustkinsDiscordBot.Application;
+using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Infrastructure;
+using RustkinsDiscordBot.Infrastructure.PullRequests;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -25,8 +28,11 @@ builder
     .Services.AddOptions<DiscordOptions>()
     .BindConfiguration(DiscordOptions.SectionName)
     .Validate(
-        options => !string.IsNullOrWhiteSpace(options.BotToken),
-        "Discord:BotToken is required."
+        options =>
+            !string.IsNullOrWhiteSpace(options.BotToken)
+            && options.GuildId > 0
+            && options.Channels.PullRequests > 0,
+        "Discord bot token, guild and pull request channel are required."
     )
     .ValidateOnStart();
 builder
@@ -38,6 +44,30 @@ builder
     )
     .ValidateOnStart();
 builder.Services.AddOptions<TeamOptions>().BindConfiguration(TeamOptions.SectionName);
+builder
+    .Services.AddOptions<GitHubOptions>()
+    .BindConfiguration(GitHubOptions.SectionName)
+    .Validate(
+        options =>
+            options.AppId > 0
+            && options.InstallationId > 0
+            && !string.IsNullOrWhiteSpace(options.PrivateKeyPath)
+            && !string.IsNullOrWhiteSpace(options.WebhookSecret)
+            && options.AllowedRepositories.Count > 0,
+        "GitHub App configuration is required."
+    )
+    .ValidateOnStart();
+builder
+    .Services.AddOptions<PullRequestOptions>()
+    .BindConfiguration(PullRequestOptions.SectionName)
+    .Validate(
+        options =>
+            options.ReminderDelayHours > 0
+            && options.ReminderIntervalHours > 0
+            && options.MaxAutomaticReminders >= 0,
+        "Pull request reminder settings are invalid."
+    )
+    .ValidateOnStart();
 builder.Services.AddSingleton(services => new TeamDirectory(
     services
         .GetRequiredService<IOptions<TeamOptions>>()
@@ -48,6 +78,15 @@ builder.Services.AddDbContext<BotDbContext>(
     (services, options) =>
         options.UseSqlite(services.GetRequiredService<IOptions<DatabaseOptions>>().Value.BotDb)
 );
+builder.Services.AddScoped<IPullRequestStore, SqlitePullRequestStore>();
+builder.Services.AddScoped<PullRequestCoordinator>();
+builder.Services.AddScoped<IPullRequestMessages, DiscordPullRequestMessages>();
+builder.Services.AddHttpClient<IPullRequestSource, GitHubPullRequestSource>(client =>
+{
+    client.BaseAddress = new Uri("https://api.github.com/");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("RustkinsDiscordBot/1.0");
+});
+builder.Services.AddHostedService<PullRequestWorker>();
 builder.Services.AddDiscordGateway(
     (options, services) =>
     {
