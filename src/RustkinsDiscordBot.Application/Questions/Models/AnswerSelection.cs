@@ -1,4 +1,4 @@
-namespace RustkinsDiscordBot.Application.Questions;
+namespace RustkinsDiscordBot.Application.Questions.Models;
 
 public sealed record AnswerSelection(
     ulong GuildId,

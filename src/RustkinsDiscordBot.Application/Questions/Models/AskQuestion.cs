@@ -1,6 +1,6 @@
 using RustkinsDiscordBot.Domain.Questions;
 
-namespace RustkinsDiscordBot.Application.Questions;
+namespace RustkinsDiscordBot.Application.Questions.Models;
 
 public sealed record AskQuestion(
     Guid IdempotencyKey,

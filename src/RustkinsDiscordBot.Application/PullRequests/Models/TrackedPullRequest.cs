@@ -1,4 +1,4 @@
-namespace RustkinsDiscordBot.Application.PullRequests;
+namespace RustkinsDiscordBot.Application.PullRequests.Models;
 
 public sealed record TrackedPullRequest(
     PullRequestKey Key,

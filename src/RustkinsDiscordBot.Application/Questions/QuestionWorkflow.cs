@@ -3,6 +3,9 @@ using System.Text;
 using System.Text.Json;
 using RustkinsDiscordBot.Domain.Questions;
 
+using RustkinsDiscordBot.Application.Questions.Contracts;
+using RustkinsDiscordBot.Application.Questions.Models;
+
 namespace RustkinsDiscordBot.Application.Questions;
 
 public sealed class QuestionWorkflow(

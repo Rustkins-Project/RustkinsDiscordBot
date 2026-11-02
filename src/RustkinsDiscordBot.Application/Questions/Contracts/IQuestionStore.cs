@@ -1,6 +1,8 @@
 using RustkinsDiscordBot.Domain.Questions;
 
-namespace RustkinsDiscordBot.Application.Questions;
+using RustkinsDiscordBot.Application.Questions.Models;
+
+namespace RustkinsDiscordBot.Application.Questions.Contracts;
 
 public interface IQuestionStore
 {

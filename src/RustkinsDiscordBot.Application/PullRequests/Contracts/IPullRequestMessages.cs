@@ -1,6 +1,8 @@
 using RustkinsDiscordBot.Domain.PullRequests;
 
-namespace RustkinsDiscordBot.Application.PullRequests;
+using RustkinsDiscordBot.Application.PullRequests.Models;
+
+namespace RustkinsDiscordBot.Application.PullRequests.Contracts;
 
 public interface IPullRequestMessages
 {
