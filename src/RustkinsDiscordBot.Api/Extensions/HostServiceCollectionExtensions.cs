@@ -1,15 +1,16 @@
+using RustkinsDiscordBot.Application.Extensions;
+using RustkinsDiscordBot.Infrastructure.Extensions;
+
 namespace RustkinsDiscordBot.Api.Extensions;
 
 public static class HostServiceCollectionExtensions
 {
-    public static IServiceCollection AddRustkinsBotServices(
-        this IServiceCollection services,
-        IConfiguration configuration
-    )
+    public static IServiceCollection AddRustkinsBotServices(this IServiceCollection services)
     {
-        services.AddRustkinsBotInfrastructure(configuration);
+        services.AddRustkinsBotApplication();
+        services.AddRustkinsBotInfrastructure();
+
         services.AddRustkinsBotSecurity();
-        services.AddRustkinsBotTeam();
         services.AddRustkinsBotQuestions();
         services.AddRustkinsBotWorkflows();
         services.AddRustkinsBotMonitoring();

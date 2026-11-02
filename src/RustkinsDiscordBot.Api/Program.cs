@@ -1,17 +1,20 @@
 using RustkinsDiscordBot.Api.Extensions;
+using RustkinsDiscordBot.Application.Extensions;
+using RustkinsDiscordBot.Infrastructure.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.ConfigureRustkinsBotHost();
-builder.Services.AddRustkinsBotServices(builder.Configuration);
+builder.Services.AddRustkinsBotServices();
 
 var app = builder.Build();
 
 if (args.Contains("--migrate", StringComparer.Ordinal))
 {
-    await app.MigrateRustkinsBotDatabaseAsync();
+    await app.Services.MigrateRustkinsBotDatabaseAsync();
     return;
 }
 
+app.Services.ValidateRustkinsBotApplication();
 app.ConfigureRustkinsBotPipeline();
 
 await app.RunAsync();
