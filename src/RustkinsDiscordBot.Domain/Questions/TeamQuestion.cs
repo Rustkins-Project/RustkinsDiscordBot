@@ -1,15 +1,5 @@
 namespace RustkinsDiscordBot.Domain.Questions;
 
-public sealed record QuestionReference(string Label, string Url);
-
-public sealed record ValidatedAnswer(
-    ulong MessageId,
-    string Content,
-    ulong AnsweredByDiscordId,
-    ulong ValidatedByDiscordId,
-    DateTimeOffset ValidatedAt
-);
-
 public sealed record TeamQuestion(
     Guid Id,
     Guid IdempotencyKey,

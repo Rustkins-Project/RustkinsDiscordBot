@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using System.Text.Json.Serialization;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -102,28 +102,3 @@ public sealed class QuestionsController(QuestionWorkflow workflow) : ControllerB
                 )
         );
 }
-
-public sealed record QuestionReferenceRequest(string Label, string Url);
-
-public sealed record AskQuestionRequest(
-    [property: JsonPropertyName("idempotency_key")] Guid IdempotencyKey,
-    string Title,
-    string Question,
-    string Context,
-    IReadOnlyList<QuestionReferenceRequest> References
-);
-
-public sealed record QuestionResponse(
-    [property: JsonPropertyName("question_id")] Guid QuestionId,
-    string Status,
-    [property: JsonPropertyName("discord_thread_url")] string? DiscordThreadUrl,
-    AnswerResponse? Answer
-);
-
-public sealed record AnswerResponse(
-    string Content,
-    [property: JsonPropertyName("discord_message_url")] string DiscordMessageUrl,
-    [property: JsonPropertyName("answered_by_discord_id")] string AnsweredByDiscordId,
-    [property: JsonPropertyName("validated_by_discord_id")] string ValidatedByDiscordId,
-    [property: JsonPropertyName("validated_at")] DateTimeOffset ValidatedAt
-);

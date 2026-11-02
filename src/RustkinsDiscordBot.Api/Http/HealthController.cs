@@ -30,5 +30,3 @@ public sealed class HealthController(BotDbContext db) : ControllerBase
         return StatusCode(StatusCodes.Status503ServiceUnavailable);
     }
 }
-
-public sealed record HealthResponse(string Status);

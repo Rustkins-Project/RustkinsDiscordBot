@@ -9,11 +9,3 @@ public sealed class DiscordOptions
     public ulong GuildId { get; set; }
     public DiscordChannelOptions Channels { get; set; } = new();
 }
-
-public sealed class DiscordChannelOptions
-{
-    public ulong PullRequests { get; set; }
-    public ulong AgentQuestions { get; set; }
-    public ulong CiAlerts { get; set; }
-    public ulong Infrastructure { get; set; }
-}

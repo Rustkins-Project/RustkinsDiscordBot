@@ -2,8 +2,6 @@ using RustkinsDiscordBot.Domain;
 
 namespace RustkinsDiscordBot.Application;
 
-public sealed record TeamMemberInput(ulong DiscordId, string GitHubLogin);
-
 public sealed class TeamDirectory
 {
     private readonly Dictionary<string, ulong> _byGitHubLogin;
