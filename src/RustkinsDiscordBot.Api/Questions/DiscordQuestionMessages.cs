@@ -6,6 +6,9 @@ using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Domain.Questions;
 
+using RustkinsDiscordBot.Application.Questions.Contracts;
+using RustkinsDiscordBot.Application.Questions.Models;
+
 namespace RustkinsDiscordBot.Api.Questions;
 
 public sealed class DiscordQuestionMessages(RestClient client, IOptions<DiscordOptions> options)

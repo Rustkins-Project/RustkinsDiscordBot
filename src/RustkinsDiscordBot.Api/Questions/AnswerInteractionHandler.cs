@@ -5,6 +5,8 @@ using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Application.Questions;
 
+using RustkinsDiscordBot.Application.Questions.Models;
+
 namespace RustkinsDiscordBot.Api.Questions;
 
 public sealed class AnswerInteractionHandler(

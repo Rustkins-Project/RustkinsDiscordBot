@@ -26,6 +26,10 @@ using RustkinsDiscordBot.Infrastructure.PullRequests;
 using RustkinsDiscordBot.Infrastructure.Questions;
 using RustkinsDiscordBot.Infrastructure.Retention;
 using Scalar.AspNetCore;
+using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
+using RustkinsDiscordBot.Application.Monitoring.Contracts;
+using RustkinsDiscordBot.Application.PullRequests.Contracts;
+using RustkinsDiscordBot.Application.Questions.Contracts;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();

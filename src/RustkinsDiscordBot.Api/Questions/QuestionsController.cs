@@ -8,6 +8,9 @@ using RustkinsDiscordBot.Api.Security;
 using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Domain.Questions;
 
+using RustkinsDiscordBot.Api.Questions.Contracts;
+using RustkinsDiscordBot.Application.Questions.Models;
+
 namespace RustkinsDiscordBot.Api.Questions;
 
 [ApiController]

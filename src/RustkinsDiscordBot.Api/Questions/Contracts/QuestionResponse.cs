@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace RustkinsDiscordBot.Api.Questions;
+namespace RustkinsDiscordBot.Api.Questions.Contracts;
 
 public sealed record QuestionResponse(
     [property: JsonPropertyName("question_id")] Guid QuestionId,

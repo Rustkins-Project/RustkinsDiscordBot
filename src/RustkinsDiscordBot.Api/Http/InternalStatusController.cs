@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using RustkinsDiscordBot.Api.Security;
 using RustkinsDiscordBot.Application;
 
+using RustkinsDiscordBot.Api.Http.Responses;
+
 namespace RustkinsDiscordBot.Api.Http;
 
 [ApiController]

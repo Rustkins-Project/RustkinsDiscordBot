@@ -1,3 +1,3 @@
-namespace RustkinsDiscordBot.Api.Http;
+namespace RustkinsDiscordBot.Api.Http.Responses;
 
 public sealed record InternalStatusResponse(string Status, int TeamMembersConfigured);
