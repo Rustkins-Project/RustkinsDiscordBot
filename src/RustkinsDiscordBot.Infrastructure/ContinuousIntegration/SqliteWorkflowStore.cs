@@ -1,10 +1,9 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
-using RustkinsDiscordBot.Domain.ContinuousIntegration;
-
 using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
+using RustkinsDiscordBot.Domain.ContinuousIntegration;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.ContinuousIntegration;

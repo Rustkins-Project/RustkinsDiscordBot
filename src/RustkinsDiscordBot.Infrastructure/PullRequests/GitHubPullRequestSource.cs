@@ -1,10 +1,9 @@
 using System.Text.Json;
 using RustkinsDiscordBot.Application.PullRequests;
-using RustkinsDiscordBot.Domain.PullRequests;
-using RustkinsDiscordBot.Infrastructure.GitHub;
-
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.PullRequests.Models;
+using RustkinsDiscordBot.Domain.PullRequests;
+using RustkinsDiscordBot.Infrastructure.GitHub;
 
 namespace RustkinsDiscordBot.Infrastructure.PullRequests;
 

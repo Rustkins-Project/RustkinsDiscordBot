@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure;

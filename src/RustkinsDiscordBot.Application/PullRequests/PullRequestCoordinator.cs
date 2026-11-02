@@ -1,8 +1,7 @@
 using System.Text;
-using RustkinsDiscordBot.Domain.PullRequests;
-
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.PullRequests.Models;
+using RustkinsDiscordBot.Domain.PullRequests;
 
 namespace RustkinsDiscordBot.Application.PullRequests;
 

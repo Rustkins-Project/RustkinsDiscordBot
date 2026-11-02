@@ -1,8 +1,7 @@
 using RustkinsDiscordBot.Application.Monitoring;
-using RustkinsDiscordBot.Infrastructure.GitHub;
-
 using RustkinsDiscordBot.Application.Monitoring.Contracts;
 using RustkinsDiscordBot.Application.Monitoring.Models;
+using RustkinsDiscordBot.Infrastructure.GitHub;
 
 namespace RustkinsDiscordBot.Infrastructure.Monitoring;
 

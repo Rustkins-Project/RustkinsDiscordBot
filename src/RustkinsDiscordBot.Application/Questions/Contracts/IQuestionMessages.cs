@@ -1,6 +1,5 @@
-using RustkinsDiscordBot.Domain.Questions;
-
 using RustkinsDiscordBot.Application.Questions.Models;
+using RustkinsDiscordBot.Domain.Questions;
 
 namespace RustkinsDiscordBot.Application.Questions.Contracts;
 

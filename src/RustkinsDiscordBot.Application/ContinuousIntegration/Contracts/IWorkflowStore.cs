@@ -1,6 +1,5 @@
-using RustkinsDiscordBot.Domain.ContinuousIntegration;
-
 using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
+using RustkinsDiscordBot.Domain.ContinuousIntegration;
 
 namespace RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 
