@@ -5,13 +5,12 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
-using RustkinsDiscordBot.Application.PullRequests;
-using RustkinsDiscordBot.Domain.ContinuousIntegration;
-using RustkinsDiscordBot.Infrastructure.GitHub;
-
 using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
+using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.PullRequests.Models;
+using RustkinsDiscordBot.Domain.ContinuousIntegration;
+using RustkinsDiscordBot.Infrastructure.GitHub;
 
 namespace RustkinsDiscordBot.Api.PullRequests;
 

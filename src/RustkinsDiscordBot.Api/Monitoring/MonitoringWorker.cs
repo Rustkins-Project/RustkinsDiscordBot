@@ -1,9 +1,8 @@
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Application.Monitoring;
-using RustkinsDiscordBot.Infrastructure.GitHub;
-
 using RustkinsDiscordBot.Application.Monitoring.Contracts;
+using RustkinsDiscordBot.Infrastructure.GitHub;
 
 namespace RustkinsDiscordBot.Api.Monitoring;
 

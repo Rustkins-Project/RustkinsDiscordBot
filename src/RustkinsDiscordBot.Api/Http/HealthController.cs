@@ -1,8 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using RustkinsDiscordBot.Infrastructure;
-
 using RustkinsDiscordBot.Api.Http.Responses;
+using RustkinsDiscordBot.Infrastructure;
 
 namespace RustkinsDiscordBot.Api.Http;
 

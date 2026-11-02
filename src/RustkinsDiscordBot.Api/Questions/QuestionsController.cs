@@ -1,15 +1,13 @@
 using System.Security.Claims;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using RustkinsDiscordBot.Api.Http;
+using RustkinsDiscordBot.Api.Questions.Contracts;
 using RustkinsDiscordBot.Api.Security;
 using RustkinsDiscordBot.Application.Questions;
-using RustkinsDiscordBot.Domain.Questions;
-
-using RustkinsDiscordBot.Api.Questions.Contracts;
 using RustkinsDiscordBot.Application.Questions.Models;
+using RustkinsDiscordBot.Domain.Questions;
 
 namespace RustkinsDiscordBot.Api.Questions;
 

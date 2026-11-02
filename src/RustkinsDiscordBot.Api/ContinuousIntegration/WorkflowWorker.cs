@@ -1,5 +1,4 @@
 using RustkinsDiscordBot.Application.ContinuousIntegration;
-
 using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 
 namespace RustkinsDiscordBot.Api.ContinuousIntegration;

@@ -1,5 +1,4 @@
 using RustkinsDiscordBot.Application.Questions;
-
 using RustkinsDiscordBot.Application.Questions.Contracts;
 
 namespace RustkinsDiscordBot.Api.Questions;
