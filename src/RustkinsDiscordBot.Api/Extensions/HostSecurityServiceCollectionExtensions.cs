@@ -36,7 +36,10 @@ public static class HostSecurityServiceCollectionExtensions
         services
             .AddAuthorizationBuilder()
             .AddPolicy(SecurityPolicies.InternalApi, policy => policy.RequireAuthenticatedUser())
-            .AddPolicy(SecurityPolicies.AiClient, policy => policy.RequireClaim("ai_client", "true"));
+            .AddPolicy(
+                SecurityPolicies.AiClient,
+                policy => policy.RequireClaim("ai_client", "true")
+            );
 
         return services;
     }
