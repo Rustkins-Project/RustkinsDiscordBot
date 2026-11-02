@@ -6,9 +6,3 @@ public sealed class TeamOptions
 
     public List<TeamMemberOptions> Users { get; set; } = [];
 }
-
-public sealed class TeamMemberOptions
-{
-    public ulong DiscordId { get; set; }
-    public string GitHubLogin { get; set; } = "";
-}

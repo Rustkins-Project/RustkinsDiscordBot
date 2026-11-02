@@ -3,6 +3,8 @@ using Microsoft.Extensions.Options;
 using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
+using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
+using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
 
 namespace RustkinsDiscordBot.Api.ContinuousIntegration;
 

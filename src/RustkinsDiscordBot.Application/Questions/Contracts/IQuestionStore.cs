@@ -1,30 +1,7 @@
+using RustkinsDiscordBot.Application.Questions.Models;
 using RustkinsDiscordBot.Domain.Questions;
 
-namespace RustkinsDiscordBot.Application.Questions;
-
-public sealed record AskQuestion(
-    Guid IdempotencyKey,
-    string Title,
-    string Question,
-    string Context,
-    IReadOnlyList<QuestionReference> References
-);
-
-public sealed record AnswerSelection(
-    ulong GuildId,
-    ulong ThreadId,
-    ulong MessageId,
-    string Content,
-    ulong AnsweredByDiscordId,
-    ulong ValidatedByDiscordId
-);
-
-public sealed record QuestionMessageLocation(
-    ulong GuildId,
-    ulong ChannelId,
-    ulong MessageId,
-    ulong ThreadId
-);
+namespace RustkinsDiscordBot.Application.Questions.Contracts;
 
 public interface IQuestionStore
 {
@@ -66,14 +43,3 @@ public interface IQuestionStore
         CancellationToken cancellationToken
     );
 }
-
-public interface IQuestionMessages
-{
-    Task<QuestionMessageLocation> PublishAsync(
-        TeamQuestion question,
-        CancellationToken cancellationToken
-    );
-    Task NotifyAnsweredAsync(TeamQuestion question, CancellationToken cancellationToken);
-}
-
-public sealed class QuestionConflictException(string message) : Exception(message);

@@ -9,9 +9,3 @@ public sealed class MonitoringOptions
     public bool NotifyQueuedJobResolution { get; set; }
     public List<MonitoredRunnerOptions> Runners { get; set; } = [];
 }
-
-public sealed class MonitoredRunnerOptions
-{
-    public string Organization { get; set; } = "";
-    public long Id { get; set; }
-}

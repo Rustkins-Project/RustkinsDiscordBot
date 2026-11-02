@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using RustkinsDiscordBot.Api.Http.Responses;
 using RustkinsDiscordBot.Infrastructure;
 
 namespace RustkinsDiscordBot.Api.Http;
@@ -30,5 +31,3 @@ public sealed class HealthController(BotDbContext db) : ControllerBase
         return StatusCode(StatusCodes.Status503ServiceUnavailable);
     }
 }
-
-public sealed record HealthResponse(string Status);

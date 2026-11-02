@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
+using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 using RustkinsDiscordBot.Domain.ContinuousIntegration;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 

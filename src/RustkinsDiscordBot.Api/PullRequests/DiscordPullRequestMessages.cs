@@ -2,6 +2,8 @@ using Microsoft.Extensions.Options;
 using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Application.PullRequests;
+using RustkinsDiscordBot.Application.PullRequests.Contracts;
+using RustkinsDiscordBot.Application.PullRequests.Models;
 using RustkinsDiscordBot.Domain.PullRequests;
 
 namespace RustkinsDiscordBot.Api.PullRequests;

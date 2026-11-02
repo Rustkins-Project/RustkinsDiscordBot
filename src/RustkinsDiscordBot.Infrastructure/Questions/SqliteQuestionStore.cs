@@ -1,7 +1,10 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.Questions;
+using RustkinsDiscordBot.Application.Questions.Contracts;
+using RustkinsDiscordBot.Application.Questions.Models;
 using RustkinsDiscordBot.Domain.Questions;
+using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.Questions;
 

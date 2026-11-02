@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Infrastructure;
+using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 using RustkinsDiscordBot.Infrastructure.Retention;
 
 namespace RustkinsDiscordBot.Tests;

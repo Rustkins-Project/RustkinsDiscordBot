@@ -13,9 +13,14 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using RustkinsDiscordBot.Api.Http;
+using RustkinsDiscordBot.Api.Http.Responses;
 using RustkinsDiscordBot.Api.Questions;
+using RustkinsDiscordBot.Api.Questions.Contracts;
 using RustkinsDiscordBot.Application;
+using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.Questions;
+using RustkinsDiscordBot.Application.Questions.Contracts;
+using RustkinsDiscordBot.Application.Questions.Models;
 using RustkinsDiscordBot.Infrastructure;
 
 namespace RustkinsDiscordBot.Tests;
@@ -131,9 +136,7 @@ public sealed class FoundationTests
         using var fixture = new TestHost();
         using var client = fixture.Factory.CreateClient();
         using (var dependencies = fixture.Factory.Services.CreateScope())
-            Assert.NotNull(
-                dependencies.ServiceProvider.GetRequiredService<RustkinsDiscordBot.Application.PullRequests.IPullRequestMessages>()
-            );
+            Assert.NotNull(dependencies.ServiceProvider.GetRequiredService<IPullRequestMessages>());
         using (var scope = fixture.Factory.Services.CreateScope())
             await scope.ServiceProvider.GetRequiredService<BotDbContext>().Database.MigrateAsync();
         const string payload = """

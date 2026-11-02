@@ -4,6 +4,8 @@ using NetCord;
 using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Application.Questions;
+using RustkinsDiscordBot.Application.Questions.Contracts;
+using RustkinsDiscordBot.Application.Questions.Models;
 using RustkinsDiscordBot.Domain.Questions;
 
 namespace RustkinsDiscordBot.Api.Questions;

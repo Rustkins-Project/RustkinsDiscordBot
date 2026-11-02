@@ -2,6 +2,8 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Api.Monitoring;
 using RustkinsDiscordBot.Application.Monitoring;
+using RustkinsDiscordBot.Application.Monitoring.Contracts;
+using RustkinsDiscordBot.Application.Monitoring.Models;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Monitoring;
 

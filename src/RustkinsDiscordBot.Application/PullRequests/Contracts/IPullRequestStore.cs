@@ -1,43 +1,6 @@
-using RustkinsDiscordBot.Domain.PullRequests;
+using RustkinsDiscordBot.Application.PullRequests.Models;
 
-namespace RustkinsDiscordBot.Application.PullRequests;
-
-public sealed record PullRequestKey(long RepositoryId, string Repository, int Number);
-
-public sealed record TrackedPullRequest(
-    PullRequestKey Key,
-    ulong? DiscordChannelId,
-    ulong? DiscordMessageId,
-    string State,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset? LastRemindedAt,
-    int ReminderCount
-);
-
-public sealed record DiscordMessageReference(ulong ChannelId, ulong MessageId);
-
-public interface IPullRequestSource
-{
-    Task<PullRequestSnapshot> GetAsync(PullRequestKey key, CancellationToken cancellationToken);
-}
-
-public interface IPullRequestMessages
-{
-    Task<DiscordMessageReference> UpsertAsync(
-        PullRequestSnapshot snapshot,
-        DiscordMessageReference? message,
-        string content,
-        IReadOnlyList<ulong> mentions,
-        CancellationToken cancellationToken
-    );
-
-    Task RemindAsync(
-        PullRequestSnapshot snapshot,
-        int ordinal,
-        IReadOnlyList<ulong> mentions,
-        CancellationToken cancellationToken
-    );
-}
+namespace RustkinsDiscordBot.Application.PullRequests.Contracts;
 
 public interface IPullRequestStore
 {
@@ -85,7 +48,3 @@ public interface IPullRequestStore
         CancellationToken cancellationToken
     );
 }
-
-public sealed record PendingPullRequest(Guid DeliveryId, PullRequestKey Key);
-
-public sealed record PendingReminder(PullRequestKey Key, int Ordinal);

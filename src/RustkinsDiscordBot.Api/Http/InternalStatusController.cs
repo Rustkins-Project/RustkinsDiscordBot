@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RustkinsDiscordBot.Api.Http.Responses;
 using RustkinsDiscordBot.Api.Security;
 using RustkinsDiscordBot.Application;
 
@@ -14,5 +15,3 @@ public sealed class InternalStatusController(TeamDirectory teamDirectory) : Cont
     public ActionResult<InternalStatusResponse> Get() =>
         Ok(new InternalStatusResponse("available", teamDirectory.Count));
 }
-
-public sealed record InternalStatusResponse(string Status, int TeamMembersConfigured);
