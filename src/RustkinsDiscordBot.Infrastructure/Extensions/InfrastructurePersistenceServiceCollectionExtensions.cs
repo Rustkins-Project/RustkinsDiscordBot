@@ -33,7 +33,7 @@ public static class InfrastructurePersistenceServiceCollectionExtensions
                 )
         );
 
-services
+        services
             .AddOptions<RetentionOptions>()
             .BindConfiguration(RetentionOptions.SectionName)
             .Validate(
