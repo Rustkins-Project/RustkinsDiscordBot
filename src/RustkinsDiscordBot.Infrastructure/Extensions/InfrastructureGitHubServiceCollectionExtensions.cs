@@ -14,18 +14,18 @@ public static class InfrastructureGitHubServiceCollectionExtensions
     public static IServiceCollection AddRustkinsBotGitHub(this IServiceCollection services)
     {
         services
-                    .AddOptions<GitHubOptions>()
-                    .BindConfiguration(GitHubOptions.SectionName)
-                    .Validate(
-                        options =>
-                            options.AppId > 0
-                            && options.InstallationId > 0
-                            && !string.IsNullOrWhiteSpace(options.PrivateKeyPath)
-                            && !string.IsNullOrWhiteSpace(options.WebhookSecret)
-                            && options.AllowedRepositories.Count > 0,
-                        "GitHub App configuration is required."
-                    )
-                    .ValidateOnStart();
+            .AddOptions<GitHubOptions>()
+            .BindConfiguration(GitHubOptions.SectionName)
+            .Validate(
+                options =>
+                    options.AppId > 0
+                    && options.InstallationId > 0
+                    && !string.IsNullOrWhiteSpace(options.PrivateKeyPath)
+                    && !string.IsNullOrWhiteSpace(options.WebhookSecret)
+                    && options.AllowedRepositories.Count > 0,
+                "GitHub App configuration is required."
+            )
+            .ValidateOnStart();
 
         services.AddHttpClient<GitHubApiClient>(client =>
         {
