@@ -5,6 +5,9 @@ using RustkinsDiscordBot.Application.Monitoring;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Monitoring;
 
+using RustkinsDiscordBot.Application.Monitoring.Contracts;
+using RustkinsDiscordBot.Application.Monitoring.Models;
+
 namespace RustkinsDiscordBot.Tests;
 
 public sealed class MonitoringTests

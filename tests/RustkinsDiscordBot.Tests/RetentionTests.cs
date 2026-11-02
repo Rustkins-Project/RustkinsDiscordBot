@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Retention;
 
+using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
+
 namespace RustkinsDiscordBot.Tests;
 
 public sealed class RetentionTests

@@ -6,6 +6,9 @@ using RustkinsDiscordBot.Domain.ContinuousIntegration;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.ContinuousIntegration;
 
+using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
+using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
+
 namespace RustkinsDiscordBot.Tests;
 
 public sealed class WorkflowNotificationTests

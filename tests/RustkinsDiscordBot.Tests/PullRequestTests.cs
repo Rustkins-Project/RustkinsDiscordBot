@@ -6,6 +6,9 @@ using RustkinsDiscordBot.Domain.PullRequests;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.PullRequests;
 
+using RustkinsDiscordBot.Application.PullRequests.Contracts;
+using RustkinsDiscordBot.Application.PullRequests.Models;
+
 namespace RustkinsDiscordBot.Tests;
 
 public sealed class PullRequestTests

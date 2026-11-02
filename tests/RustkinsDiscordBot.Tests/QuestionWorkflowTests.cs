@@ -6,6 +6,9 @@ using RustkinsDiscordBot.Domain.Questions;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Questions;
 
+using RustkinsDiscordBot.Application.Questions.Contracts;
+using RustkinsDiscordBot.Application.Questions.Models;
+
 namespace RustkinsDiscordBot.Tests;
 
 public sealed class QuestionWorkflowTests
