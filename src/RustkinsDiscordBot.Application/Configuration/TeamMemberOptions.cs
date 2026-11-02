@@ -1,4 +1,4 @@
-namespace RustkinsDiscordBot.Api.Configuration;
+namespace RustkinsDiscordBot.Application.Configuration;
 
 public sealed class TeamMemberOptions
 {
