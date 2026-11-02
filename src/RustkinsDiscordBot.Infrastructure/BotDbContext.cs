@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 
+using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
+
 namespace RustkinsDiscordBot.Infrastructure;
 
 public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbContext(options)

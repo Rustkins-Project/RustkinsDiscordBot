@@ -1,4 +1,4 @@
-namespace RustkinsDiscordBot.Infrastructure;
+namespace RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 public sealed class InfrastructureNotificationRow
 {

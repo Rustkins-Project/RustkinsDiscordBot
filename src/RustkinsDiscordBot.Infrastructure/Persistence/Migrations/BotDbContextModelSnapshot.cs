@@ -17,7 +17,7 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.13");
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.AgentQuestionRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.AgentQuestionRow", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -106,7 +106,7 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("AgentQuestions");
                 });
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.AuditEventRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.AuditEventRow", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -135,7 +135,7 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditEvents");
                 });
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.CiNotificationRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.CiNotificationRow", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -219,7 +219,7 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("CiNotifications");
                 });
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.CiWorkflowDeliveryRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.CiWorkflowDeliveryRow", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -289,7 +289,7 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("CiWorkflowDeliveries");
                 });
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.CiWorkflowStateRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.CiWorkflowStateRow", b =>
                 {
                     b.Property<long>("RepositoryId")
                         .HasColumnType("INTEGER");
@@ -314,7 +314,7 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("CiWorkflowStates");
                 });
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.GitHubDeliveryRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.GitHubDeliveryRow", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -355,7 +355,7 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("GitHubDeliveries");
                 });
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.InfrastructureNotificationRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.InfrastructureNotificationRow", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -407,7 +407,7 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("InfrastructureNotifications");
                 });
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.MonitoredRunnerRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.MonitoredRunnerRow", b =>
                 {
                     b.Property<string>("Organization")
                         .HasColumnType("TEXT");
@@ -433,7 +433,7 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("MonitoredRunners");
                 });
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.PrReminderRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.PrReminderRow", b =>
                 {
                     b.Property<long>("RepositoryId")
                         .HasColumnType("INTEGER");
@@ -465,7 +465,7 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("PullRequestReminders");
                 });
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.QuestionAnswerRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.QuestionAnswerRow", b =>
                 {
                     b.Property<Guid>("QuestionId")
                         .HasColumnType("TEXT");
@@ -491,7 +491,7 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("QuestionAnswers");
                 });
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.QueuedJobRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.QueuedJobRow", b =>
                 {
                     b.Property<string>("Repository")
                         .HasColumnType("TEXT");
@@ -524,7 +524,7 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("QueuedJobs");
                 });
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.TrackedPrRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.TrackedPrRow", b =>
                 {
                     b.Property<long>("RepositoryId")
                         .HasColumnType("INTEGER");
@@ -563,11 +563,11 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("TrackedPullRequests");
                 });
 
-            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.QuestionAnswerRow", b =>
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.QuestionAnswerRow", b =>
                 {
-                    b.HasOne("RustkinsDiscordBot.Infrastructure.AgentQuestionRow", null)
+                    b.HasOne("RustkinsDiscordBot.Infrastructure.Persistence.Entities.AgentQuestionRow", null)
                         .WithOne()
-                        .HasForeignKey("RustkinsDiscordBot.Infrastructure.QuestionAnswerRow", "QuestionId")
+                        .HasForeignKey("RustkinsDiscordBot.Infrastructure.Persistence.Entities.QuestionAnswerRow", "QuestionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
