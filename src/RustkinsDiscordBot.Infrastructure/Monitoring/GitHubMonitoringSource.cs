@@ -1,6 +1,9 @@
 using RustkinsDiscordBot.Application.Monitoring;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 
+using RustkinsDiscordBot.Application.Monitoring.Contracts;
+using RustkinsDiscordBot.Application.Monitoring.Models;
+
 namespace RustkinsDiscordBot.Infrastructure.Monitoring;
 
 public sealed class GitHubMonitoringSource(GitHubApiClient api) : IGitHubMonitoringSource

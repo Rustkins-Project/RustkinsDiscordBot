@@ -1,6 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.Monitoring;
 
+using RustkinsDiscordBot.Application.Monitoring.Contracts;
+using RustkinsDiscordBot.Application.Monitoring.Models;
+using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
+
 namespace RustkinsDiscordBot.Infrastructure.Monitoring;
 
 public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructureStore

@@ -3,6 +3,9 @@ using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Domain.PullRequests;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 
+using RustkinsDiscordBot.Application.PullRequests.Contracts;
+using RustkinsDiscordBot.Application.PullRequests.Models;
+
 namespace RustkinsDiscordBot.Infrastructure.PullRequests;
 
 public sealed class GitHubPullRequestSource(GitHubApiClient api) : IPullRequestSource

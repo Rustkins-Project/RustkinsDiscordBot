@@ -3,6 +3,8 @@ using RustkinsDiscordBot.Application.ContinuousIntegration;
 using RustkinsDiscordBot.Domain.ContinuousIntegration;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 
+using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
+
 namespace RustkinsDiscordBot.Infrastructure.ContinuousIntegration;
 
 public sealed class GitHubWorkflowJobs(GitHubApiClient api, ILogger<GitHubWorkflowJobs> logger)

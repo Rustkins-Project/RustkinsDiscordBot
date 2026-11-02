@@ -3,6 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
 using RustkinsDiscordBot.Domain.ContinuousIntegration;
 
+using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
+using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
+using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
+
 namespace RustkinsDiscordBot.Infrastructure.ContinuousIntegration;
 
 public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
