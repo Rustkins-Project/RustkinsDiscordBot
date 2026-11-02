@@ -22,7 +22,9 @@ public static class HostInfrastructureServiceCollectionExtensions
 
         services.AddDbContext<BotDbContext>(
             (services, options) =>
-                options.UseSqlite(services.GetRequiredService<IOptions<DatabaseOptions>>().Value.BotDb)
+                options.UseSqlite(
+                    services.GetRequiredService<IOptions<DatabaseOptions>>().Value.BotDb
+                )
         );
 
         return services;

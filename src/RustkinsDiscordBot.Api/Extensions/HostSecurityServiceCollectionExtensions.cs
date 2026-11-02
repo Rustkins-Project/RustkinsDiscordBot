@@ -27,12 +27,14 @@ public static class HostSecurityServiceCollectionExtensions
             )
             .ValidateOnStart();
 
-        services.AddAuthentication(ServiceTokenAuthenticationHandler.SchemeName)
+        services
+            .AddAuthentication(ServiceTokenAuthenticationHandler.SchemeName)
             .AddScheme<
                 Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions,
                 ServiceTokenAuthenticationHandler
             >(ServiceTokenAuthenticationHandler.SchemeName, _ => { });
-        services.AddAuthorizationBuilder()
+        services
+            .AddAuthorizationBuilder()
             .AddPolicy(SecurityPolicies.InternalApi, policy => policy.RequireAuthenticatedUser())
             .AddPolicy(SecurityPolicies.AiClient, policy => policy.RequireClaim("ai_client", "true"));
 

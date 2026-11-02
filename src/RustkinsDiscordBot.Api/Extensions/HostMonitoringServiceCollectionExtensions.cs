@@ -26,7 +26,9 @@ public static class HostMonitoringServiceCollectionExtensions
                         )
                     )
                     && options
-                        .Runners.Select(runner => $"{runner.Organization.ToUpperInvariant()}:{runner.Id}")
+                        .Runners.Select(runner =>
+                            $"{runner.Organization.ToUpperInvariant()}:{runner.Id}"
+                        )
                         .Distinct(StringComparer.Ordinal)
                         .Count() == options.Runners.Count,
                 "GitHub monitoring configuration is invalid."
