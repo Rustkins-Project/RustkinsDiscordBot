@@ -1,6 +1,6 @@
 using RustkinsDiscordBot.Domain.ContinuousIntegration;
 
-namespace RustkinsDiscordBot.Application.ContinuousIntegration;
+namespace RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 
 public interface IWorkflowJobs
 {

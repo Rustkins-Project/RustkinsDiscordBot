@@ -1,4 +1,4 @@
-namespace RustkinsDiscordBot.Application.Monitoring;
+namespace RustkinsDiscordBot.Application.Monitoring.Models;
 
 public sealed record InfrastructureNotification(
     Guid Id,

@@ -1,4 +1,6 @@
-namespace RustkinsDiscordBot.Application.Monitoring;
+using RustkinsDiscordBot.Application.Monitoring.Models;
+
+namespace RustkinsDiscordBot.Application.Monitoring.Contracts;
 
 public interface IInfrastructureMessages
 {

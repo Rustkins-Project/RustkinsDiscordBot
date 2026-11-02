@@ -1,4 +1,6 @@
-namespace RustkinsDiscordBot.Application.ContinuousIntegration;
+using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
+
+namespace RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 
 public interface IWorkflowMessages
 {

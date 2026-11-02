@@ -1,3 +1,6 @@
+using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
+using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
+
 namespace RustkinsDiscordBot.Application.ContinuousIntegration;
 
 public sealed class WorkflowCoordinator(

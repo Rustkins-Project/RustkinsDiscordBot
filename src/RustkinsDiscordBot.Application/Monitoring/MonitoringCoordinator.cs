@@ -1,3 +1,6 @@
+using RustkinsDiscordBot.Application.Monitoring.Contracts;
+using RustkinsDiscordBot.Application.Monitoring.Models;
+
 namespace RustkinsDiscordBot.Application.Monitoring;
 
 public sealed class MonitoringCoordinator(
