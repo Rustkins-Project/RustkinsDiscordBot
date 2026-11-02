@@ -10,7 +10,8 @@ public static class HostMonitoringServiceCollectionExtensions
 {
     public static IServiceCollection AddRustkinsBotMonitoring(this IServiceCollection services)
     {
-        services.AddOptions<MonitoringOptions>()
+        services
+            .AddOptions<MonitoringOptions>()
             .BindConfiguration(MonitoringOptions.SectionName)
             .Validate(
                 options =>

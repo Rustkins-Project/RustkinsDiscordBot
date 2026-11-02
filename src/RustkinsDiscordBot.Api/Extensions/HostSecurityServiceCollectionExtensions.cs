@@ -7,7 +7,8 @@ public static class HostSecurityServiceCollectionExtensions
 {
     public static IServiceCollection AddRustkinsBotSecurity(this IServiceCollection services)
     {
-        services.AddOptions<InternalApiOptions>()
+        services
+            .AddOptions<InternalApiOptions>()
             .BindConfiguration(InternalApiOptions.SectionName)
             .Validate(
                 options =>

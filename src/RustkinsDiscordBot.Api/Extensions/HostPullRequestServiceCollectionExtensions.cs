@@ -11,7 +11,8 @@ public static class HostPullRequestServiceCollectionExtensions
 {
     public static IServiceCollection AddRustkinsBotPullRequests(this IServiceCollection services)
     {
-        services.AddOptions<GitHubOptions>()
+        services
+            .AddOptions<GitHubOptions>()
             .BindConfiguration(GitHubOptions.SectionName)
             .Validate(
                 options =>
@@ -24,7 +25,8 @@ public static class HostPullRequestServiceCollectionExtensions
             )
             .ValidateOnStart();
 
-        services.AddOptions<PullRequestOptions>()
+        services
+            .AddOptions<PullRequestOptions>()
             .BindConfiguration(PullRequestOptions.SectionName)
             .Validate(
                 options =>

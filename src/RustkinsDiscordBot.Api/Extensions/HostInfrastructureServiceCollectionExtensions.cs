@@ -6,9 +6,13 @@ namespace RustkinsDiscordBot.Api.Extensions;
 
 public static class HostInfrastructureServiceCollectionExtensions
 {
-    public static IServiceCollection AddRustkinsBotInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddRustkinsBotInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration
+    )
     {
-        services.AddOptions<DatabaseOptions>()
+        services
+            .AddOptions<DatabaseOptions>()
             .BindConfiguration("ConnectionStrings")
             .Validate(
                 options => !string.IsNullOrWhiteSpace(options.BotDb),

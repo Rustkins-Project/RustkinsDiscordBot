@@ -10,7 +10,8 @@ public static class HostDiscordServiceCollectionExtensions
 {
     public static IServiceCollection AddRustkinsBotDiscord(this IServiceCollection services)
     {
-        services.AddOptions<DiscordOptions>()
+        services
+            .AddOptions<DiscordOptions>()
             .BindConfiguration(DiscordOptions.SectionName)
             .Validate(
                 options =>

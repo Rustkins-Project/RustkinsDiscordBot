@@ -7,7 +7,8 @@ public static class HostRetentionServiceCollectionExtensions
 {
     public static IServiceCollection AddRustkinsBotRetention(this IServiceCollection services)
     {
-        services.AddOptions<RetentionOptions>()
+        services
+            .AddOptions<RetentionOptions>()
             .BindConfiguration(RetentionOptions.SectionName)
             .Validate(
                 options =>
