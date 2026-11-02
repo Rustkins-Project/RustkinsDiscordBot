@@ -9,6 +9,10 @@ using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Domain.ContinuousIntegration;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 
+using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
+using RustkinsDiscordBot.Application.PullRequests.Contracts;
+using RustkinsDiscordBot.Application.PullRequests.Models;
+
 namespace RustkinsDiscordBot.Api.PullRequests;
 
 [ApiController]

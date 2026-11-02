@@ -3,6 +3,8 @@ using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Application.Monitoring;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 
+using RustkinsDiscordBot.Application.Monitoring.Contracts;
+
 namespace RustkinsDiscordBot.Api.Monitoring;
 
 public sealed class MonitoringWorker(

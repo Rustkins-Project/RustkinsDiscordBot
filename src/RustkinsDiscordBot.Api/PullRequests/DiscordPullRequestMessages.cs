@@ -4,6 +4,9 @@ using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Domain.PullRequests;
 
+using RustkinsDiscordBot.Application.PullRequests.Contracts;
+using RustkinsDiscordBot.Application.PullRequests.Models;
+
 namespace RustkinsDiscordBot.Api.PullRequests;
 
 public sealed class DiscordPullRequestMessages(RestClient client, IOptions<DiscordOptions> options)

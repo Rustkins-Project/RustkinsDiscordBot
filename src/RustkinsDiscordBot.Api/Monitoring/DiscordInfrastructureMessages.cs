@@ -3,6 +3,9 @@ using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Application.Monitoring;
 
+using RustkinsDiscordBot.Application.Monitoring.Contracts;
+using RustkinsDiscordBot.Application.Monitoring.Models;
+
 namespace RustkinsDiscordBot.Api.Monitoring;
 
 public sealed class DiscordInfrastructureMessages(

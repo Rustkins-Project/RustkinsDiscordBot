@@ -2,6 +2,8 @@ using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Application.PullRequests;
 
+using RustkinsDiscordBot.Application.PullRequests.Contracts;
+
 namespace RustkinsDiscordBot.Api.PullRequests;
 
 public sealed class PullRequestWorker(

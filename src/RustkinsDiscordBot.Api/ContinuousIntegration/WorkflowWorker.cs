@@ -1,5 +1,7 @@
 using RustkinsDiscordBot.Application.ContinuousIntegration;
 
+using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
+
 namespace RustkinsDiscordBot.Api.ContinuousIntegration;
 
 public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<WorkflowWorker> logger)
