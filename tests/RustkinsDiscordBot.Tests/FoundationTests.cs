@@ -13,16 +13,15 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using RustkinsDiscordBot.Api.Http;
-using RustkinsDiscordBot.Api.Questions;
-using RustkinsDiscordBot.Application;
-using RustkinsDiscordBot.Application.Questions;
-using RustkinsDiscordBot.Infrastructure;
-
 using RustkinsDiscordBot.Api.Http.Responses;
+using RustkinsDiscordBot.Api.Questions;
 using RustkinsDiscordBot.Api.Questions.Contracts;
+using RustkinsDiscordBot.Application;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
+using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Application.Questions.Contracts;
 using RustkinsDiscordBot.Application.Questions.Models;
+using RustkinsDiscordBot.Infrastructure;
 
 namespace RustkinsDiscordBot.Tests;
 

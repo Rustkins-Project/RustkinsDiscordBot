@@ -4,10 +4,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Application.PullRequests;
+using RustkinsDiscordBot.Application.PullRequests.Models;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 using RustkinsDiscordBot.Infrastructure.PullRequests;
-
-using RustkinsDiscordBot.Application.PullRequests.Models;
 
 namespace RustkinsDiscordBot.Tests;
 
