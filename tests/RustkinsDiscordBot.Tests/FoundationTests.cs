@@ -136,9 +136,7 @@ public sealed class FoundationTests
         using var fixture = new TestHost();
         using var client = fixture.Factory.CreateClient();
         using (var dependencies = fixture.Factory.Services.CreateScope())
-            Assert.NotNull(
-                dependencies.ServiceProvider.GetRequiredService<IPullRequestMessages>()
-            );
+            Assert.NotNull(dependencies.ServiceProvider.GetRequiredService<IPullRequestMessages>());
         using (var scope = fixture.Factory.Services.CreateScope())
             await scope.ServiceProvider.GetRequiredService<BotDbContext>().Database.MigrateAsync();
         const string payload = """
