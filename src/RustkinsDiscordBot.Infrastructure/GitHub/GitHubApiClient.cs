@@ -7,8 +7,13 @@ using RustkinsDiscordBot.Application.Reliability;
 
 namespace RustkinsDiscordBot.Infrastructure.GitHub;
 
-public sealed class GitHubApiClient(HttpClient client, IOptions<GitHubOptions> options)
+public sealed class GitHubApiClient(
+    HttpClient client,
+    IOptions<GitHubOptions> options,
+    TimeProvider? timeProvider = null
+)
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     private string? _token;
     private DateTimeOffset _expiresAt;
     private readonly SemaphoreSlim _refresh = new(1, 1);
@@ -48,19 +53,19 @@ public sealed class GitHubApiClient(HttpClient client, IOptions<GitHubOptions> o
 
     private async Task<string> TokenAsync(CancellationToken cancellationToken)
     {
-        if (_token is not null && DateTimeOffset.UtcNow < _expiresAt.AddMinutes(-2))
+        if (_token is not null && _timeProvider.GetUtcNow() < _expiresAt.AddMinutes(-2))
             return _token;
         await _refresh.WaitAsync(cancellationToken);
         try
         {
-            if (_token is not null && DateTimeOffset.UtcNow < _expiresAt.AddMinutes(-2))
+            if (_token is not null && _timeProvider.GetUtcNow() < _expiresAt.AddMinutes(-2))
                 return _token;
             var config = options.Value;
             using var rsa = RSA.Create();
             rsa.ImportFromPem(
                 await File.ReadAllTextAsync(config.PrivateKeyPath, cancellationToken)
             );
-            var now = DateTimeOffset.UtcNow;
+            var now = _timeProvider.GetUtcNow();
             var header = Encode("{\"alg\":\"RS256\",\"typ\":\"JWT\"}");
             var payload = Encode(
                 JsonSerializer.Serialize(
@@ -117,11 +122,11 @@ public sealed class GitHubApiClient(HttpClient client, IOptions<GitHubOptions> o
             .Replace('+', '-')
             .Replace('/', '_');
 
-    private static void EnsureSuccess(HttpResponseMessage response)
+    private void EnsureSuccess(HttpResponseMessage response)
     {
         if (response.IsSuccessStatusCode)
             return;
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
         var retryNotBefore = response.Headers.RetryAfter?.Date;
         if (response.Headers.RetryAfter?.Delta is { } delta)
             retryNotBefore = now.Add(delta);

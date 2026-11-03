@@ -11,8 +11,11 @@ using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.Questions;
 
-public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
+public sealed class SqliteQuestionStore(BotDbContext db, TimeProvider? timeProvider = null)
+    : IQuestionStore
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     public async Task<TeamQuestion> CreateOrFindAsync(
         TeamQuestion question,
         CancellationToken cancellationToken
@@ -111,7 +114,7 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.QuestionPublications,
-            DateTimeOffset.UtcNow,
+            _timeProvider.GetUtcNow(),
             cancellationToken
         );
         await db.SaveChangesAsync(cancellationToken);
@@ -201,7 +204,7 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
                 Action = "question.answer.validate",
                 Outcome = "rejected",
                 Reference = $"thread:{selection.ThreadId}",
-                OccurredAt = DateTimeOffset.UtcNow,
+                OccurredAt = _timeProvider.GetUtcNow(),
             }
         );
         await db.SaveChangesAsync(cancellationToken);
@@ -244,7 +247,7 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.QuestionAnswerNotices,
-            DateTimeOffset.UtcNow,
+            _timeProvider.GetUtcNow(),
             cancellationToken
         );
         await db.SaveChangesAsync(cancellationToken);

@@ -9,8 +9,11 @@ using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.Monitoring;
 
-public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructureStore
+public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? timeProvider = null)
+    : IInfrastructureStore
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     public async Task<
         IReadOnlyList<InfrastructureNotification>
     > GetUnconfirmedRunnerNotificationsAsync(
@@ -227,7 +230,7 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
         if (row is null || row.State is not ("pending" or "failed"))
             return;
         row.State = "completed";
-        row.SentAt = DateTimeOffset.UtcNow;
+        row.SentAt = _timeProvider.GetUtcNow();
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.InfrastructureNotifications,

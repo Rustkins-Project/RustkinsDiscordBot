@@ -11,13 +11,15 @@ public sealed class MonitoringWorker(
     IServiceScopeFactory scopes,
     IOptions<MonitoringOptions> monitoring,
     IOptions<GitHubOptions> github,
-    ILogger<MonitoringWorker> logger
+    ILogger<MonitoringWorker> logger,
+    TimeProvider timeProvider
 ) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(
-            TimeSpan.FromMinutes(monitoring.Value.RunnerPollMinutes)
+            TimeSpan.FromMinutes(monitoring.Value.RunnerPollMinutes),
+            timeProvider
         );
         try
         {
@@ -46,7 +48,7 @@ public sealed class MonitoringWorker(
         var source = scope.ServiceProvider.GetRequiredService<IGitHubMonitoringSource>();
         var coordinator = scope.ServiceProvider.GetRequiredService<MonitoringCoordinator>();
         var store = scope.ServiceProvider.GetRequiredService<IInfrastructureStore>();
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         foreach (var target in monitoring.Value.Runners)
             try
             {

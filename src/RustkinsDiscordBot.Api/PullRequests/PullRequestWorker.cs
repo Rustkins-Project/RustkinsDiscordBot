@@ -9,12 +9,13 @@ namespace RustkinsDiscordBot.Api.PullRequests;
 public sealed class PullRequestWorker(
     IServiceScopeFactory scopes,
     IOptions<PullRequestOptions> options,
-    ILogger<PullRequestWorker> logger
+    ILogger<PullRequestWorker> logger,
+    TimeProvider timeProvider
 ) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30), timeProvider);
         do
         {
             try
@@ -37,7 +38,7 @@ public sealed class PullRequestWorker(
         await using var scope = scopes.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IPullRequestStore>();
         var coordinator = scope.ServiceProvider.GetRequiredService<PullRequestCoordinator>();
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         foreach (var pending in await store.GetDueAsync(now, cancellationToken))
         {
             try

@@ -11,7 +11,8 @@ namespace RustkinsDiscordBot.Application.Questions;
 public sealed class QuestionWorkflow(
     IQuestionStore store,
     IQuestionMessages messages,
-    TeamDirectory team
+    TeamDirectory team,
+    TimeProvider timeProvider
 )
 {
     public async Task<TeamQuestion> AskAsync(
@@ -21,6 +22,7 @@ public sealed class QuestionWorkflow(
     )
     {
         Validate(input);
+        var now = timeProvider.GetUtcNow();
         var hash = Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(input)))
         );
@@ -34,7 +36,7 @@ public sealed class QuestionWorkflow(
             input.Context.Trim(),
             input.References,
             "pending",
-            DateTimeOffset.UtcNow,
+            now,
             null,
             null,
             null,
@@ -74,6 +76,7 @@ public sealed class QuestionWorkflow(
         CancellationToken cancellationToken
     )
     {
+        var now = timeProvider.GetUtcNow();
         if (!team.CanValidateAnswer(selection.ValidatedByDiscordId))
         {
             await store.RecordRejectedValidationAsync(selection, cancellationToken);
@@ -97,7 +100,7 @@ public sealed class QuestionWorkflow(
             selection.Content,
             selection.AnsweredByDiscordId,
             selection.ValidatedByDiscordId,
-            DateTimeOffset.UtcNow
+            now
         );
         var accepted = await store.TryAnswerAsync(question.Id, answer, cancellationToken);
         if (!accepted)

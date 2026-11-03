@@ -4,12 +4,15 @@ using RustkinsDiscordBot.Application.Questions.Contracts;
 
 namespace RustkinsDiscordBot.Api.Questions;
 
-public sealed class QuestionWorker(IServiceScopeFactory scopes, ILogger<QuestionWorker> logger)
-    : BackgroundService
+public sealed class QuestionWorker(
+    IServiceScopeFactory scopes,
+    ILogger<QuestionWorker> logger,
+    TimeProvider timeProvider
+) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10), timeProvider);
         do
         {
             try
@@ -32,7 +35,7 @@ public sealed class QuestionWorker(IServiceScopeFactory scopes, ILogger<Question
         await using var scope = scopes.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IQuestionStore>();
         var workflow = scope.ServiceProvider.GetRequiredService<QuestionWorkflow>();
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         foreach (var question in await store.GetDuePublicationsAsync(now, cancellationToken))
         {
             try

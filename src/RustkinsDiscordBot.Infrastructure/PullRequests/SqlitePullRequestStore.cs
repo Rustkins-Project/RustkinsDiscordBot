@@ -9,8 +9,11 @@ using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.PullRequests;
 
-public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
+public sealed class SqlitePullRequestStore(BotDbContext db, TimeProvider? timeProvider = null)
+    : IPullRequestStore
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     public async Task<bool> EnqueueAsync(
         Guid deliveryId,
         string eventName,
@@ -20,7 +23,7 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
     {
         if (await db.GitHubDeliveries.AnyAsync(row => row.Id == deliveryId, cancellationToken))
             return false;
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
         db.GitHubDeliveries.Add(
             new GitHubDeliveryRow
             {
@@ -98,7 +101,7 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         row.State = tracked.State;
         row.CreatedAt = tracked.CreatedAt;
         row.ClosedAt = tracked.State is "closed" or "merged"
-            ? row.ClosedAt ?? DateTimeOffset.UtcNow
+            ? row.ClosedAt ?? _timeProvider.GetUtcNow()
             : null;
         row.LastRemindedAt = tracked.LastRemindedAt;
         row.ReminderCount = tracked.ReminderCount;
@@ -114,7 +117,7 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.PullRequestDeliveries,
-            DateTimeOffset.UtcNow,
+            _timeProvider.GetUtcNow(),
             cancellationToken
         );
         await db.SaveChangesAsync(cancellationToken);
@@ -227,7 +230,7 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         if (row is null)
             return;
         row.State = "completed";
-        row.SentAt = DateTimeOffset.UtcNow;
+        row.SentAt = _timeProvider.GetUtcNow();
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.PullRequestReminders,

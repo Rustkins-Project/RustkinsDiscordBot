@@ -13,7 +13,8 @@ namespace RustkinsDiscordBot.Api.Http;
 public sealed class InternalStatusController(
     TeamDirectory teamDirectory,
     IDurableQueueOperations queues,
-    ILogger<InternalStatusController> logger
+    ILogger<InternalStatusController> logger,
+    TimeProvider timeProvider
 ) : ControllerBase
 {
     [HttpGet]
@@ -40,7 +41,7 @@ public sealed class InternalStatusController(
             );
         var count = await queues.RequeueFailedAsync(
             queue,
-            DateTimeOffset.UtcNow,
+            timeProvider.GetUtcNow(),
             cancellationToken
         );
         logger.LogWarning("Requeued {Count} failed operations from {Queue}", count, queue);

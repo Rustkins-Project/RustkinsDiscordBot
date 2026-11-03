@@ -4,12 +4,15 @@ using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 
 namespace RustkinsDiscordBot.Api.ContinuousIntegration;
 
-public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<WorkflowWorker> logger)
-    : BackgroundService
+public sealed class WorkflowWorker(
+    IServiceScopeFactory scopes,
+    ILogger<WorkflowWorker> logger,
+    TimeProvider timeProvider
+) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10), timeProvider);
         try
         {
             do
@@ -36,7 +39,7 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<Workflow
         await using var scope = scopes.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IWorkflowStore>();
         var coordinator = scope.ServiceProvider.GetRequiredService<WorkflowCoordinator>();
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         foreach (var delivery in await store.GetDueDeliveriesAsync(now, cancellationToken))
         {
             try

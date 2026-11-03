@@ -11,7 +11,8 @@ namespace RustkinsDiscordBot.Api.PullRequests;
 public sealed class DiscordPullRequestMessages(
     RestClient client,
     DiscordMessageReconciler reconciler,
-    IOptions<DiscordOptions> options
+    IOptions<DiscordOptions> options,
+    TimeProvider timeProvider
 ) : IPullRequestMessages
 {
     public async Task<DiscordMessageReference> UpsertAsync(
@@ -102,7 +103,7 @@ public sealed class DiscordPullRequestMessages(
             await reconciler.FindAsync(
                 channelId,
                 marker,
-                DateTimeOffset.UtcNow.AddDays(-7),
+                timeProvider.GetUtcNow().AddDays(-7),
                 cancellationToken
             )
             is not null

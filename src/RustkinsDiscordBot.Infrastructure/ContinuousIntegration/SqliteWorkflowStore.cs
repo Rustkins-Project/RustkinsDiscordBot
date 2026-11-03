@@ -11,8 +11,11 @@ using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.ContinuousIntegration;
 
-public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
+public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvider = null)
+    : IWorkflowStore
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     public async Task<bool> IsObsoleteAsync(WorkflowRun run, CancellationToken cancellationToken)
     {
         var state = await db
@@ -36,7 +39,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
     {
         if (await db.CiWorkflowDeliveries.AnyAsync(row => row.Id == deliveryId, cancellationToken))
             return false;
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
         db.CiWorkflowDeliveries.Add(
             new CiWorkflowDeliveryRow
             {
@@ -151,7 +154,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.WorkflowDeliveries,
-            DateTimeOffset.UtcNow,
+            _timeProvider.GetUtcNow(),
             cancellationToken
         );
         await db.SaveChangesAsync(cancellationToken);
@@ -231,7 +234,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
         if (row is null || row.State is not ("pending" or "failed"))
             return;
         row.State = "completed";
-        row.SentAt = DateTimeOffset.UtcNow;
+        row.SentAt = _timeProvider.GetUtcNow();
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.WorkflowNotifications,
@@ -262,13 +265,15 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
         return row.State == "failed";
     }
 
-    private static CiNotificationRow ToNotificationRow(
+    private CiNotificationRow ToNotificationRow(
         Guid id,
         WorkflowRun run,
         string kind,
         IReadOnlyList<string> jobs
-    ) =>
-        new()
+    )
+    {
+        var now = _timeProvider.GetUtcNow();
+        return new CiNotificationRow
         {
             Id = id,
             RepositoryId = run.RepositoryId,
@@ -285,9 +290,10 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
             Url = run.Url,
             Kind = kind,
             FailedJobsJson = JsonSerializer.Serialize(jobs),
-            CreatedAt = DateTimeOffset.UtcNow,
-            NextAttemptAt = DateTimeOffset.UtcNow,
+            CreatedAt = now,
+            NextAttemptAt = now,
         };
+    }
 
     private static WorkflowRun ToRun(CiWorkflowDeliveryRow row) =>
         new(
