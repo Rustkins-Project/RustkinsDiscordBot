@@ -1,9 +1,3 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -16,12 +10,18 @@ using RustkinsDiscordBot.Api.Http;
 using RustkinsDiscordBot.Api.Http.Responses;
 using RustkinsDiscordBot.Api.Questions;
 using RustkinsDiscordBot.Api.Questions.Contracts;
-using RustkinsDiscordBot.Application.Team;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Application.Questions.Contracts;
 using RustkinsDiscordBot.Application.Questions.Models;
+using RustkinsDiscordBot.Application.Team;
 using RustkinsDiscordBot.Infrastructure;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 
 namespace RustkinsDiscordBot.Tests;
 
