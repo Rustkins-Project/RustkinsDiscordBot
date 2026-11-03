@@ -16,7 +16,7 @@ public interface IWorkflowStore
         IReadOnlyList<string> failedJobs,
         CancellationToken cancellationToken
     );
-    Task FailDeliveryAsync(
+    Task<bool> FailDeliveryAsync(
         Guid id,
         DateTimeOffset now,
         string errorCode,
@@ -32,7 +32,7 @@ public interface IWorkflowStore
         CancellationToken cancellationToken
     );
     Task CompleteNotificationAsync(Guid id, CancellationToken cancellationToken);
-    Task FailNotificationAsync(
+    Task<bool> FailNotificationAsync(
         Guid id,
         DateTimeOffset now,
         string errorCode,

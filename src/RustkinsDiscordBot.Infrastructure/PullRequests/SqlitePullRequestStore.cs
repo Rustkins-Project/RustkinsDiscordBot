@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using RustkinsDiscordBot.Application.Operations;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.PullRequests.Models;
+using RustkinsDiscordBot.Infrastructure.Operations;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.PullRequests;
@@ -108,10 +110,16 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         if (row is null)
             return;
         row.State = "completed";
+        await DurableQueueCheckpoint.RecordAsync(
+            db,
+            DurableQueueNames.PullRequestDeliveries,
+            DateTimeOffset.UtcNow,
+            cancellationToken
+        );
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task FailAsync(
+    public async Task<bool> FailAsync(
         Guid deliveryId,
         DateTimeOffset now,
         string error,
@@ -119,13 +127,14 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
     )
     {
         var row = await db.GitHubDeliveries.FindAsync([deliveryId], cancellationToken);
-        if (row is null)
-            return;
+        if (row is null || row.State != "pending")
+            return false;
         row.Attempts++;
         row.State = row.Attempts >= 5 ? "failed" : "pending";
         row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
         row.LastError = error[..Math.Min(error.Length, 500)];
         await db.SaveChangesAsync(cancellationToken);
+        return row.State == "failed";
     }
 
     public async Task<IReadOnlyList<TrackedPullRequest>> GetReminderCandidatesAsync(
@@ -215,10 +224,16 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
             return;
         row.State = "completed";
         row.SentAt = DateTimeOffset.UtcNow;
+        await DurableQueueCheckpoint.RecordAsync(
+            db,
+            DurableQueueNames.PullRequestReminders,
+            row.SentAt.Value,
+            cancellationToken
+        );
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task FailReminderAsync(
+    public async Task<bool> FailReminderAsync(
         PendingReminder reminder,
         DateTimeOffset now,
         CancellationToken cancellationToken
@@ -228,12 +243,13 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
             [reminder.Key.RepositoryId, reminder.Key.Number, reminder.Ordinal],
             cancellationToken
         );
-        if (row is null)
-            return;
+        if (row is null || row.State != "pending")
+            return false;
         row.Attempts++;
         row.State = row.Attempts >= 5 ? "failed" : "pending";
         row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
         await db.SaveChangesAsync(cancellationToken);
+        return row.State == "failed";
     }
 
     private static TrackedPullRequest ToModel(TrackedPrRow row) =>

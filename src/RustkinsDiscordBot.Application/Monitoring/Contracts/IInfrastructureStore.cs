@@ -32,7 +32,7 @@ public interface IInfrastructureStore
         CancellationToken cancellationToken
     );
     Task CompleteAsync(Guid id, CancellationToken cancellationToken);
-    Task FailAsync(
+    Task<bool> FailAsync(
         Guid id,
         DateTimeOffset now,
         string errorCode,

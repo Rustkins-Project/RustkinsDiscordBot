@@ -322,6 +322,19 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("CiWorkflowStates");
                 });
 
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.DurableQueueCheckpointRow", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("LastSucceededAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("DurableQueueCheckpoints");
+                });
+
             modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.GitHubDeliveryRow", b =>
                 {
                     b.Property<Guid>("Id")

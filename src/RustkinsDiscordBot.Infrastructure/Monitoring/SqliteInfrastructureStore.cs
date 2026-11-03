@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.Monitoring;
 using RustkinsDiscordBot.Application.Monitoring.Contracts;
 using RustkinsDiscordBot.Application.Monitoring.Models;
+using RustkinsDiscordBot.Application.Operations;
+using RustkinsDiscordBot.Infrastructure.Operations;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.Monitoring;
@@ -225,10 +227,16 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
             return;
         row.State = "completed";
         row.SentAt = DateTimeOffset.UtcNow;
+        await DurableQueueCheckpoint.RecordAsync(
+            db,
+            DurableQueueNames.InfrastructureNotifications,
+            row.SentAt.Value,
+            cancellationToken
+        );
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task FailAsync(
+    public async Task<bool> FailAsync(
         Guid id,
         DateTimeOffset now,
         string errorCode,
@@ -237,12 +245,13 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
     {
         var row = await db.InfrastructureNotifications.FindAsync([id], cancellationToken);
         if (row is null || row.State != "pending")
-            return;
+            return false;
         row.Attempts++;
         row.State = row.Attempts >= 5 ? "failed" : "pending";
         row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
         row.LastError = errorCode[..Math.Min(errorCode.Length, 100)];
         await db.SaveChangesAsync(cancellationToken);
+        return row.State == "failed";
     }
 
     private async Task<IReadOnlyList<InfrastructureNotification>> UnconfirmedAsync(

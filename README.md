@@ -28,7 +28,7 @@ Un agent crée une question par `POST /internal/questions` avec `Authorization: 
 }
 ```
 
-Dans le thread Discord, un membre de l'équipe sélectionne un message et utilise la commande contextuelle « Valider comme réponse ». Le bot vérifie son ID Discord, le thread et la question en attente, puis conserve le texte exact du message sélectionné. Une discussion ordinaire ne valide rien. Le traitement différé et les notifications reprennent après redémarrage ; consulter les logs si les cinq tentatives de publication échouent.
+Dans le thread Discord, un membre de l'équipe sélectionne un message et utilise la commande contextuelle « Valider comme réponse ». Le bot vérifie son ID Discord, le thread et la question en attente, puis conserve le texte exact du message sélectionné. Une discussion ordinaire ne valide rien. Le traitement différé et les notifications reprennent après redémarrage ; après cinq échecs, l'opération apparaît dans la file en erreur de `/internal/status` et le statut de publication de la question vaut `failed`.
 
 ## Jalon D3 : alertes GitHub Actions
 
@@ -66,7 +66,7 @@ Pour appliquer la migration SQLite avant le démarrage :
 dotnet run --project src/RustkinsDiscordBot.Api --no-launch-profile -- --migrate
 ```
 
-La connexion SQLite vaut `Data Source=bot.db` en développement. Le processus de service ne modifie pas le schéma : `/health/ready` renvoie 503 tant que la migration n'a pas été appliquée. `/health/live` vérifie seulement le processus. `/internal/status` est un point de contrôle D0 et exige `Authorization: Bearer <InternalApi__ServiceToken>`. OpenAPI et Scalar sont accessibles en environnement de développement.
+La connexion SQLite vaut `Data Source=bot.db` en développement. Le processus de service ne modifie pas le schéma : `/health/ready` renvoie 503 tant que la migration n'a pas été appliquée. `/health/live` vérifie seulement le processus. `/internal/status` exige `Authorization: Bearer <InternalApi__ServiceToken>` et expose, pour chaque file durable, les nombres `pending`/`failed`, la plus ancienne échéance et le dernier succès. Pour rejouer idempotemment toutes les opérations en échec d'une file après correction de la cause, appeler `POST /internal/status/queues/{queue}/requeue` avec le même jeton ; les noms de files sont ceux retournés par le statut. Chaque passage en file d'erreur est aussi journalisé au niveau `Error`. OpenAPI et Scalar sont accessibles en environnement de développement.
 
 ## Déploiement
 

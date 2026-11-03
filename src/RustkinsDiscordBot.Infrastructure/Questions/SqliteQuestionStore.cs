@@ -1,9 +1,11 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using RustkinsDiscordBot.Application.Operations;
 using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Application.Questions.Contracts;
 using RustkinsDiscordBot.Application.Questions.Models;
 using RustkinsDiscordBot.Domain.Questions;
+using RustkinsDiscordBot.Infrastructure.Operations;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.Questions;
@@ -105,10 +107,16 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
         row.ThreadId = checked((long)location.ThreadId);
         row.PublicationState = "published";
         row.PublicationError = null;
+        await DurableQueueCheckpoint.RecordAsync(
+            db,
+            DurableQueueNames.QuestionPublications,
+            DateTimeOffset.UtcNow,
+            cancellationToken
+        );
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task FailPublicationAsync(
+    public async Task<bool> FailPublicationAsync(
         Guid id,
         DateTimeOffset now,
         string error,
@@ -123,6 +131,7 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
         row.NextPublicationAttemptAt = now.AddMinutes(Math.Pow(2, row.PublicationAttempts));
         row.PublicationError = Truncate(error);
         await db.SaveChangesAsync(cancellationToken);
+        return row.PublicationState == "failed";
     }
 
     public async Task<bool> TryAnswerAsync(
@@ -218,10 +227,16 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
             ?? throw new InvalidOperationException("Question missing.");
         row.AnswerNoticeState = "completed";
         row.AnswerNoticeError = null;
+        await DurableQueueCheckpoint.RecordAsync(
+            db,
+            DurableQueueNames.QuestionAnswerNotices,
+            DateTimeOffset.UtcNow,
+            cancellationToken
+        );
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task FailAnswerNoticeAsync(
+    public async Task<bool> FailAnswerNoticeAsync(
         Guid id,
         DateTimeOffset now,
         string error,
@@ -236,6 +251,7 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
         row.NextAnswerNoticeAttemptAt = now.AddMinutes(Math.Pow(2, row.AnswerNoticeAttempts));
         row.AnswerNoticeError = Truncate(error);
         await db.SaveChangesAsync(cancellationToken);
+        return row.AnswerNoticeState == "failed";
     }
 
     private async Task<TeamQuestion?> FindByKeyAsync(
@@ -284,7 +300,8 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
                     checked((ulong)answer.AnsweredByDiscordId),
                     checked((ulong)answer.ValidatedByDiscordId),
                     answer.ValidatedAt
-                )
+                ),
+            row.PublicationState
         );
     }
 

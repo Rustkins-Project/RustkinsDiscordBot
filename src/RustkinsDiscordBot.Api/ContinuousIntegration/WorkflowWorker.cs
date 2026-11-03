@@ -49,12 +49,18 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<Workflow
                     "Workflow delivery failed for {DeliveryId}",
                     delivery.Id
                 );
-                await store.FailDeliveryAsync(
-                    delivery.Id,
-                    now,
-                    exception.GetType().Name,
-                    cancellationToken
-                );
+                if (
+                    await store.FailDeliveryAsync(
+                        delivery.Id,
+                        now,
+                        exception.GetType().Name,
+                        cancellationToken
+                    )
+                )
+                    logger.LogError(
+                        "Workflow delivery {DeliveryId} moved to the dead-letter queue",
+                        delivery.Id
+                    );
             }
         }
         foreach (var notification in await store.GetDueNotificationsAsync(now, cancellationToken))
@@ -70,12 +76,18 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<Workflow
                     "Workflow notification failed for {NotificationId}",
                     notification.Id
                 );
-                await store.FailNotificationAsync(
-                    notification.Id,
-                    now,
-                    exception.GetType().Name,
-                    cancellationToken
-                );
+                if (
+                    await store.FailNotificationAsync(
+                        notification.Id,
+                        now,
+                        exception.GetType().Name,
+                        cancellationToken
+                    )
+                )
+                    logger.LogError(
+                        "Workflow notification {NotificationId} moved to the dead-letter queue",
+                        notification.Id
+                    );
             }
         }
     }
