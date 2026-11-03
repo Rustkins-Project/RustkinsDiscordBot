@@ -1,6 +1,6 @@
-using RustkinsDiscordBot.Domain;
+using RustkinsDiscordBot.Domain.Team;
 
-namespace RustkinsDiscordBot.Application;
+namespace RustkinsDiscordBot.Application.Team;
 
 public sealed class TeamDirectory
 {

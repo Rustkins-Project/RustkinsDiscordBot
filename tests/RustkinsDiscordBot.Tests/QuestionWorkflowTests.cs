@@ -1,6 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using RustkinsDiscordBot.Application;
+using RustkinsDiscordBot.Application.Team;
 using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Application.Questions.Contracts;
 using RustkinsDiscordBot.Application.Questions.Models;

@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RustkinsDiscordBot.Api.Http.Responses;
 using RustkinsDiscordBot.Api.Security;
-using RustkinsDiscordBot.Application;
+using RustkinsDiscordBot.Application.Team;
 
 namespace RustkinsDiscordBot.Api.Http;
 

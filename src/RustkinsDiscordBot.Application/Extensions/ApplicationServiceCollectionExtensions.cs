@@ -1,10 +1,11 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using RustkinsDiscordBot.Application.Configuration;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
 using RustkinsDiscordBot.Application.Monitoring;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.Questions;
+using RustkinsDiscordBot.Application.Team;
+using RustkinsDiscordBot.Application.Team.Configuration;
 
 namespace RustkinsDiscordBot.Application.Extensions;
 
