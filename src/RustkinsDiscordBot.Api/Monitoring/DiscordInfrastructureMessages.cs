@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Application.Discord;
 using RustkinsDiscordBot.Application.Monitoring;
 using RustkinsDiscordBot.Application.Monitoring.Contracts;
 using RustkinsDiscordBot.Application.Monitoring.Models;
@@ -59,10 +60,7 @@ public sealed class DiscordInfrastructureMessages(
         return $"**{title}**\n{subject}\n{name}\n{notification.Url}\n{Marker(notification.Id)}";
     }
 
-    private static string Safe(string value, int maximum) =>
-        (value.Length > maximum ? value[..maximum] + "…" : value)
-            .Replace("@", "@​", StringComparison.Ordinal)
-            .Replace("`", "\u200b`", StringComparison.Ordinal);
+    private static string Safe(string value, int maximum) => DiscordText.Sanitize(value, maximum);
 
     private static string Marker(Guid id) => $"[rustkins-infra:{id:N}]";
 }

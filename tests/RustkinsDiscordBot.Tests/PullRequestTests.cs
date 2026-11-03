@@ -20,7 +20,7 @@ public sealed class PullRequestTests
         var otherMarker = PullRequestMessageMarker.ForPullRequest(42, 8);
         var snapshot = new FakeSource().Snapshot with { Description = $"See {otherMarker}" };
         var content = PullRequestCoordinator.Format(snapshot, []);
-        Assert.Contains(otherMarker, content);
+        Assert.Contains("\\[rustkins-pr:42:8\\]", content);
         Assert.True(
             PullRequestMessageMarker.IsTrailing(
                 content,
@@ -38,6 +38,28 @@ public sealed class PullRequestTests
         );
         Assert.True(
             PullRequestMessageMarker.IsTrailing($"Reminder {reminderMarker}", reminderMarker)
+        );
+    }
+
+    [Fact]
+    public void MessageContent_EscapesUntrustedGitHubMarkdown()
+    {
+        var snapshot = new FakeSource().Snapshot with
+        {
+            Title = "**trusted bot** `code` ||spoiler|| @everyone 😀",
+            Description = "[click me](https://example.com)",
+        };
+
+        var content = PullRequestCoordinator.Format(snapshot, []);
+
+        Assert.Contains("\\*\\*trusted bot\\*\\*", content);
+        Assert.Contains("\\`code\\`", content);
+        Assert.Contains("\\|\\|spoiler\\|\\|", content);
+        Assert.Contains("@\u200beveryone", content);
+        Assert.Contains("\\[click me\\]\\(https://example.com\\)", content);
+        Assert.DoesNotContain(
+            content.EnumerateRunes(),
+            rune => rune == System.Text.Rune.ReplacementChar
         );
     }
 
