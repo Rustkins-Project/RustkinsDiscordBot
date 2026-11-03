@@ -2,7 +2,6 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using RustkinsDiscordBot.Api.Http;
 using RustkinsDiscordBot.Api.Questions.Contracts;
 using RustkinsDiscordBot.Api.Security;
 using RustkinsDiscordBot.Application.Questions;
@@ -24,49 +23,30 @@ public sealed class QuestionsController(QuestionWorkflow workflow) : ControllerB
         CancellationToken cancellationToken
     )
     {
-        try
-        {
-            if (
-                request.References is null
-                || request.References.Any(reference => reference is null)
-            )
-                throw new ArgumentException("Invalid references.", nameof(request));
-            var question = await workflow.AskAsync(
-                User.FindFirstValue(ClaimTypes.NameIdentifier)!,
-                new AskQuestion(
-                    request.IdempotencyKey,
-                    request.Title,
-                    request.Question,
-                    request.Context,
-                    request
-                        .References.Select(reference => new QuestionReference(
-                            reference.Label,
-                            reference.Url
-                        ))
-                        .ToArray()
-                ),
-                cancellationToken
+        if (request.References is null || request.References.Any(reference => reference is null))
+            throw new QuestionValidationException(
+                new Dictionary<string, string[]>
+                {
+                    ["references"] = ["References must not contain null values."],
+                }
             );
-            return Accepted(ToResponse(question));
-        }
-        catch (ArgumentException)
-        {
-            return StatusCode(
-                StatusCodes.Status422UnprocessableEntity,
-                ApiProblem.Create(HttpContext, 422, "Invalid question", "invalid_question")
-            );
-        }
-        catch (QuestionConflictException)
-        {
-            return Conflict(
-                ApiProblem.Create(
-                    HttpContext,
-                    409,
-                    "Idempotency key conflict",
-                    "idempotency_conflict"
-                )
-            );
-        }
+        var question = await workflow.AskAsync(
+            User.FindFirstValue(ClaimTypes.NameIdentifier)!,
+            new AskQuestion(
+                request.IdempotencyKey,
+                request.Title,
+                request.Question,
+                request.Context,
+                request
+                    .References.Select(reference => new QuestionReference(
+                        reference.Label,
+                        reference.Url
+                    ))
+                    .ToArray()
+            ),
+            cancellationToken
+        );
+        return Accepted(ToResponse(question));
     }
 
     [HttpGet("{questionId:guid}")]
@@ -80,11 +60,7 @@ public sealed class QuestionsController(QuestionWorkflow workflow) : ControllerB
             User.FindFirstValue(ClaimTypes.NameIdentifier)!,
             cancellationToken
         );
-        return question is null
-            ? NotFound(
-                ApiProblem.Create(HttpContext, 404, "Question not found", "question_not_found")
-            )
-            : Ok(ToResponse(question));
+        return Ok(ToResponse(question ?? throw new QuestionNotFoundException()));
     }
 
     private static QuestionResponse ToResponse(TeamQuestion question) =>
