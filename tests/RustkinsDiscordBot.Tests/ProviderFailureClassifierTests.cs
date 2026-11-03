@@ -38,6 +38,25 @@ public sealed class ProviderFailureClassifierTests
     }
 
     [Fact]
+    public void GitHubRateLimitedForbidden_IsTransient()
+    {
+        var retryAt = DateTimeOffset.UtcNow.AddMinutes(7);
+
+        var failure = ProviderFailureClassifier.Classify(
+            new ExternalRequestException(
+                "github",
+                HttpStatusCode.Forbidden,
+                retryAt,
+                isRateLimited: true
+            )
+        );
+
+        Assert.Equal("github_http_403", failure.ErrorCode);
+        Assert.True(failure.Retryable);
+        Assert.Equal(retryAt, failure.RetryNotBefore);
+    }
+
+    [Fact]
     public void NetworkFailure_IsTransientWithStableCode()
     {
         var failure = ProviderFailureClassifier.Classify(new HttpRequestException("offline"));

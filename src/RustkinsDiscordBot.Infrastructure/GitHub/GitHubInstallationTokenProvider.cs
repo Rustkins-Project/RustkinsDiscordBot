@@ -96,7 +96,11 @@ public sealed class GitHubInstallationTokenProvider : IGitHubInstallationTokenPr
             try
             {
                 using var response = await client.SendAsync(request, cancellationToken);
-                GitHubApiClient.EnsureSuccess(response, _timeProvider.GetUtcNow());
+                await GitHubApiClient.EnsureSuccessAsync(
+                    response,
+                    _timeProvider.GetUtcNow(),
+                    cancellationToken
+                );
                 using var json = await JsonDocument.ParseAsync(
                     await response.Content.ReadAsStreamAsync(cancellationToken),
                     cancellationToken: cancellationToken

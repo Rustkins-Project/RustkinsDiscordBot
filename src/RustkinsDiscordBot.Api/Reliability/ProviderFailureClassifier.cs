@@ -13,10 +13,16 @@ public static class ProviderFailureClassifier
             ExternalRequestException external => FromStatus(
                 external.Provider,
                 external.StatusCode,
-                external.RetryNotBefore
+                external.RetryNotBefore,
+                external.IsRateLimited
             ),
-            RestException discord => FromStatus("discord", discord.StatusCode, null),
-            HttpRequestException { StatusCode: { } status } => FromStatus("http", status, null),
+            RestException discord => FromStatus("discord", discord.StatusCode, null, false),
+            HttpRequestException { StatusCode: { } status } => FromStatus(
+                "http",
+                status,
+                null,
+                false
+            ),
             HttpRequestException => new("network_error", true),
             TimeoutException or TaskCanceledException or OperationCanceledException => new(
                 "timeout",
@@ -33,12 +39,16 @@ public static class ProviderFailureClassifier
     private static FailureClassification FromStatus(
         string provider,
         HttpStatusCode status,
-        DateTimeOffset? retryNotBefore
+        DateTimeOffset? retryNotBefore,
+        bool isRateLimited
     )
     {
         var numeric = (int)status;
         var retryable =
-            status is HttpStatusCode.RequestTimeout || numeric is 425 or 429 || numeric >= 500;
+            isRateLimited
+            || status is HttpStatusCode.RequestTimeout
+            || numeric is 425 or 429
+            || numeric >= 500;
         return new FailureClassification(
             $"{provider}_http_{numeric}",
             retryable,
