@@ -20,7 +20,7 @@ public interface IQuestionStore
         QuestionMessageLocation location,
         CancellationToken cancellationToken
     );
-    Task FailPublicationAsync(
+    Task<bool> FailPublicationAsync(
         Guid id,
         DateTimeOffset now,
         string error,
@@ -35,8 +35,12 @@ public interface IQuestionStore
         DateTimeOffset now,
         CancellationToken cancellationToken
     );
-    Task MarkAnswerNotifiedAsync(Guid id, CancellationToken cancellationToken);
-    Task FailAnswerNoticeAsync(
+    Task MarkAnswerNotifiedAsync(
+        Guid id,
+        QuestionMessageLocation location,
+        CancellationToken cancellationToken
+    );
+    Task<bool> FailAnswerNoticeAsync(
         Guid id,
         DateTimeOffset now,
         string error,

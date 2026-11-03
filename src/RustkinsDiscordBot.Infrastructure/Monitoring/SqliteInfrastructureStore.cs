@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.Monitoring;
 using RustkinsDiscordBot.Application.Monitoring.Contracts;
 using RustkinsDiscordBot.Application.Monitoring.Models;
+using RustkinsDiscordBot.Application.Operations;
+using RustkinsDiscordBot.Infrastructure.Operations;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.Monitoring;
@@ -207,18 +209,16 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
     public async Task<IReadOnlyList<InfrastructureNotification>> GetDueNotificationsAsync(
         DateTimeOffset now,
         CancellationToken cancellationToken
-    ) =>
-        (
-            await db
-                .InfrastructureNotifications.AsNoTracking()
-                .Where(row => row.State == "pending")
-                .ToListAsync(cancellationToken)
-        )
-            .Where(row => row.NextAttemptAt <= now)
-            .OrderBy(row => row.CreatedAt)
+    )
+    {
+        var rows = await db
+            .InfrastructureNotifications.AsNoTracking()
+            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .OrderBy(row => row.NextAttemptAt)
             .Take(20)
-            .Select(ToNotification)
-            .ToArray();
+            .ToArrayAsync(cancellationToken);
+        return rows.Select(ToNotification).ToArray();
+    }
 
     public async Task CompleteAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -227,10 +227,16 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
             return;
         row.State = "completed";
         row.SentAt = DateTimeOffset.UtcNow;
+        await DurableQueueCheckpoint.RecordAsync(
+            db,
+            DurableQueueNames.InfrastructureNotifications,
+            row.SentAt.Value,
+            cancellationToken
+        );
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task FailAsync(
+    public async Task<bool> FailAsync(
         Guid id,
         DateTimeOffset now,
         string errorCode,
@@ -239,12 +245,13 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
     {
         var row = await db.InfrastructureNotifications.FindAsync([id], cancellationToken);
         if (row is null || row.State != "pending")
-            return;
+            return false;
         row.Attempts++;
         row.State = row.Attempts >= 5 ? "failed" : "pending";
         row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
         row.LastError = errorCode[..Math.Min(errorCode.Length, 100)];
         await db.SaveChangesAsync(cancellationToken);
+        return row.State == "failed";
     }
 
     private async Task<IReadOnlyList<InfrastructureNotification>> UnconfirmedAsync(
@@ -285,7 +292,7 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
         );
 
     private static InfrastructureNotification ToNotification(InfrastructureNotificationRow row) =>
-        new(row.Id, row.Kind, row.Subject, row.Name, row.Url);
+        new(row.Id, row.Kind, row.Subject, row.Name, row.Url, row.CreatedAt);
 
     private static string RunnerSubject(string organization, long id) =>
         $"runner:{organization}:{id}";

@@ -3,7 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
+using RustkinsDiscordBot.Application.Operations;
 using RustkinsDiscordBot.Domain.ContinuousIntegration;
+using RustkinsDiscordBot.Infrastructure.Operations;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.ContinuousIntegration;
@@ -76,19 +78,18 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
     public async Task<IReadOnlyList<PendingWorkflowDelivery>> GetDueDeliveriesAsync(
         DateTimeOffset now,
         CancellationToken cancellationToken
-    ) =>
-        (
-            await db
-                .CiWorkflowDeliveries.AsNoTracking()
-                .Where(row => row.State == "pending")
-                .ToListAsync(cancellationToken)
-        )
-            .Where(row => row.NextAttemptAt <= now)
-            .OrderBy(row => row.RunNumber)
+    )
+    {
+        var rows = await db
+            .CiWorkflowDeliveries.AsNoTracking()
+            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .OrderBy(row => row.NextAttemptAt)
+            .ThenBy(row => row.RunNumber)
             .ThenBy(row => row.Attempt)
             .Take(20)
-            .Select(row => new PendingWorkflowDelivery(row.Id, ToRun(row)))
-            .ToArray();
+            .ToArrayAsync(cancellationToken);
+        return rows.Select(row => new PendingWorkflowDelivery(row.Id, ToRun(row))).ToArray();
+    }
 
     public async Task ApplyAsync(
         PendingWorkflowDelivery delivery,
@@ -146,11 +147,17 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
             state.Conclusion = cursor.NextConclusion(run);
         }
         row.State = "completed";
+        await DurableQueueCheckpoint.RecordAsync(
+            db,
+            DurableQueueNames.WorkflowDeliveries,
+            DateTimeOffset.UtcNow,
+            cancellationToken
+        );
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
-    public async Task FailDeliveryAsync(
+    public async Task<bool> FailDeliveryAsync(
         Guid id,
         DateTimeOffset now,
         string errorCode,
@@ -159,12 +166,13 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
     {
         var row = await db.CiWorkflowDeliveries.FindAsync([id], cancellationToken);
         if (row is null || row.State != "pending")
-            return;
+            return false;
         row.Attempts++;
         row.State = row.Attempts >= 5 ? "failed" : "pending";
         row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
         row.LastError = errorCode[..Math.Min(errorCode.Length, 100)];
         await db.SaveChangesAsync(cancellationToken);
+        return row.State == "failed";
     }
 
     public async Task<IReadOnlyList<WorkflowNotification>> GetDueNotificationsAsync(
@@ -172,20 +180,13 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
         CancellationToken cancellationToken
     )
     {
-        var deliveries = await db
-            .CiWorkflowDeliveries.AsNoTracking()
-            .Where(row => row.State == "pending")
-            .ToListAsync(cancellationToken);
-        return (
-            await db
-                .CiNotifications.AsNoTracking()
-                .Where(row => row.State == "pending")
-                .ToListAsync(cancellationToken)
-        )
-            .Where(row => row.NextAttemptAt <= now)
+        var rows = await db
+            .CiNotifications.AsNoTracking()
+            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
             .Where(row =>
-                !deliveries.Any(delivery =>
-                    delivery.RepositoryId == row.RepositoryId
+                !db.CiWorkflowDeliveries.Any(delivery =>
+                    delivery.State == "pending"
+                    && delivery.RepositoryId == row.RepositoryId
                     && delivery.WorkflowId == row.WorkflowId
                     && delivery.RefKey == row.RefKey
                     && (
@@ -194,10 +195,10 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
                     )
                 )
             )
-            .OrderBy(row => row.CreatedAt)
+            .OrderBy(row => row.NextAttemptAt)
             .Take(20)
-            .Select(ToNotification)
-            .ToArray();
+            .ToArrayAsync(cancellationToken);
+        return rows.Select(ToNotification).ToArray();
     }
 
     public async Task<IReadOnlyList<WorkflowNotification>> GetUnconfirmedNotificationsAsync(
@@ -227,10 +228,16 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
             return;
         row.State = "completed";
         row.SentAt = DateTimeOffset.UtcNow;
+        await DurableQueueCheckpoint.RecordAsync(
+            db,
+            DurableQueueNames.WorkflowNotifications,
+            row.SentAt.Value,
+            cancellationToken
+        );
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task FailNotificationAsync(
+    public async Task<bool> FailNotificationAsync(
         Guid id,
         DateTimeOffset now,
         string errorCode,
@@ -239,12 +246,13 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
     {
         var row = await db.CiNotifications.FindAsync([id], cancellationToken);
         if (row is null || row.State != "pending")
-            return;
+            return false;
         row.Attempts++;
         row.State = row.Attempts >= 5 ? "failed" : "pending";
         row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
         row.LastError = errorCode[..Math.Min(errorCode.Length, 100)];
         await db.SaveChangesAsync(cancellationToken);
+        return row.State == "failed";
     }
 
     private static CiNotificationRow ToNotificationRow(
@@ -311,6 +319,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
             row.Id,
             ToRun(row),
             row.Kind,
-            JsonSerializer.Deserialize<string[]>(row.FailedJobsJson) ?? []
+            JsonSerializer.Deserialize<string[]>(row.FailedJobsJson) ?? [],
+            row.CreatedAt
         );
 }

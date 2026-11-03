@@ -15,7 +15,8 @@ public sealed record TeamQuestion(
     ulong? ChannelId,
     ulong? MessageId,
     ulong? ThreadId,
-    ValidatedAnswer? Answer
+    ValidatedAnswer? Answer,
+    string PublicationStatus = "pending"
 )
 {
     public string? ThreadUrl =>

@@ -19,7 +19,7 @@ public interface IPullRequestStore
     Task<TrackedPullRequest?> FindAsync(PullRequestKey key, CancellationToken cancellationToken);
     Task SaveAsync(TrackedPullRequest tracked, CancellationToken cancellationToken);
     Task CompleteAsync(Guid deliveryId, CancellationToken cancellationToken);
-    Task FailAsync(
+    Task<bool> FailAsync(
         Guid deliveryId,
         DateTimeOffset now,
         string error,
@@ -42,7 +42,7 @@ public interface IPullRequestStore
         CancellationToken cancellationToken
     );
     Task CompleteReminderAsync(PendingReminder reminder, CancellationToken cancellationToken);
-    Task FailReminderAsync(
+    Task<bool> FailReminderAsync(
         PendingReminder reminder,
         DateTimeOffset now,
         CancellationToken cancellationToken

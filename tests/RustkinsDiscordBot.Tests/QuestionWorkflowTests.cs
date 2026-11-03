@@ -85,6 +85,9 @@ public sealed class QuestionWorkflowTests
                 );
                 Assert.Equal(1, messages.Publications);
                 Assert.Equal(1, messages.Notices);
+                var repaired = await store.FindAsync(id, default);
+                Assert.Equal((ulong)910, repaired?.MessageId);
+                Assert.Equal((ulong)911, repaired?.ThreadId);
             }
         }
         finally
@@ -118,10 +121,13 @@ public sealed class QuestionWorkflowTests
             return Task.FromResult(new QuestionMessageLocation(456, 124, 900, 901));
         }
 
-        public Task NotifyAnsweredAsync(TeamQuestion question, CancellationToken cancellationToken)
+        public Task<QuestionMessageLocation> NotifyAnsweredAsync(
+            TeamQuestion question,
+            CancellationToken cancellationToken
+        )
         {
             Notices++;
-            return Task.CompletedTask;
+            return Task.FromResult(new QuestionMessageLocation(456, 124, 910, 911));
         }
     }
 }

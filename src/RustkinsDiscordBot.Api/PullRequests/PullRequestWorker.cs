@@ -47,12 +47,18 @@ public sealed class PullRequestWorker(
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 logger.LogWarning(exception, "PR delivery {DeliveryId} failed", pending.DeliveryId);
-                await store.FailAsync(
-                    pending.DeliveryId,
-                    now,
-                    exception.GetType().Name,
-                    cancellationToken
-                );
+                if (
+                    await store.FailAsync(
+                        pending.DeliveryId,
+                        now,
+                        exception.GetType().Name,
+                        cancellationToken
+                    )
+                )
+                    logger.LogError(
+                        "PR delivery {DeliveryId} moved to the dead-letter queue",
+                        pending.DeliveryId
+                    );
             }
         }
         var settings = options.Value;
@@ -99,7 +105,12 @@ public sealed class PullRequestWorker(
                     reminder.Key.Repository,
                     reminder.Key.Number
                 );
-                await store.FailReminderAsync(reminder, now, cancellationToken);
+                if (await store.FailReminderAsync(reminder, now, cancellationToken))
+                    logger.LogError(
+                        "PR reminder for {Repository} #{Number} moved to the dead-letter queue",
+                        reminder.Key.Repository,
+                        reminder.Key.Number
+                    );
             }
         }
     }

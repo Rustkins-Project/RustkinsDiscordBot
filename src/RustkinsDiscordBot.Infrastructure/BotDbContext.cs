@@ -18,11 +18,17 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
     public DbSet<InfrastructureNotificationRow> InfrastructureNotifications =>
         Set<InfrastructureNotificationRow>();
     public DbSet<AuditEventRow> AuditEvents => Set<AuditEventRow>();
+    public DbSet<DurableQueueCheckpointRow> DurableQueueCheckpoints =>
+        Set<DurableQueueCheckpointRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<TrackedPrRow>().HasKey(row => new { row.RepositoryId, row.Number });
         modelBuilder.Entity<GitHubDeliveryRow>().HasKey(row => row.Id);
+        ConfigureDeadline(modelBuilder.Entity<GitHubDeliveryRow>(), row => row.NextAttemptAt);
+        modelBuilder
+            .Entity<GitHubDeliveryRow>()
+            .HasIndex(row => new { row.State, row.NextAttemptAt });
         modelBuilder
             .Entity<PrReminderRow>()
             .HasKey(row => new
@@ -31,12 +37,28 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
                 row.Number,
                 row.Ordinal,
             });
+        ConfigureDeadline(modelBuilder.Entity<PrReminderRow>(), row => row.NextAttemptAt);
+        modelBuilder.Entity<PrReminderRow>().HasIndex(row => new { row.State, row.NextAttemptAt });
         modelBuilder.Entity<AgentQuestionRow>().HasKey(row => row.Id);
         modelBuilder
             .Entity<AgentQuestionRow>()
             .HasIndex(row => new { row.RequestedBy, row.IdempotencyKey })
             .IsUnique();
         modelBuilder.Entity<AgentQuestionRow>().HasIndex(row => row.ThreadId).IsUnique();
+        ConfigureDeadline(
+            modelBuilder.Entity<AgentQuestionRow>(),
+            row => row.NextPublicationAttemptAt
+        );
+        modelBuilder
+            .Entity<AgentQuestionRow>()
+            .HasIndex(row => new { row.PublicationState, row.NextPublicationAttemptAt });
+        ConfigureDeadline(
+            modelBuilder.Entity<AgentQuestionRow>(),
+            row => row.NextAnswerNoticeAttemptAt
+        );
+        modelBuilder
+            .Entity<AgentQuestionRow>()
+            .HasIndex(row => new { row.AnswerNoticeState, row.NextAnswerNoticeAttemptAt });
         modelBuilder.Entity<QuestionAnswerRow>().HasKey(row => row.QuestionId);
         modelBuilder
             .Entity<QuestionAnswerRow>()
@@ -52,7 +74,15 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
                 row.RefKey,
             });
         modelBuilder.Entity<CiWorkflowDeliveryRow>().HasKey(row => row.Id);
+        ConfigureDeadline(modelBuilder.Entity<CiWorkflowDeliveryRow>(), row => row.NextAttemptAt);
+        modelBuilder
+            .Entity<CiWorkflowDeliveryRow>()
+            .HasIndex(row => new { row.State, row.NextAttemptAt });
         modelBuilder.Entity<CiNotificationRow>().HasKey(row => row.Id);
+        ConfigureDeadline(modelBuilder.Entity<CiNotificationRow>(), row => row.NextAttemptAt);
+        modelBuilder
+            .Entity<CiNotificationRow>()
+            .HasIndex(row => new { row.State, row.NextAttemptAt });
         modelBuilder
             .Entity<CiNotificationRow>()
             .HasIndex(row => new
@@ -67,7 +97,15 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
             .HasKey(row => new { row.Organization, row.RunnerId });
         modelBuilder.Entity<QueuedJobRow>().HasKey(row => new { row.Repository, row.JobId });
         modelBuilder.Entity<InfrastructureNotificationRow>().HasKey(row => row.Id);
+        ConfigureDeadline(
+            modelBuilder.Entity<InfrastructureNotificationRow>(),
+            row => row.NextAttemptAt
+        );
+        modelBuilder
+            .Entity<InfrastructureNotificationRow>()
+            .HasIndex(row => new { row.State, row.NextAttemptAt });
         modelBuilder.Entity<AuditEventRow>().HasKey(row => row.Id);
+        modelBuilder.Entity<DurableQueueCheckpointRow>().HasKey(row => row.Name);
         modelBuilder
             .Entity<InfrastructureNotificationRow>()
             .HasIndex(row => new
@@ -77,5 +115,19 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
                 row.Kind,
             })
             .IsUnique();
+    }
+
+    private static void ConfigureDeadline<TEntity>(
+        Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<TEntity> entity,
+        System.Linq.Expressions.Expression<Func<TEntity, DateTimeOffset>> deadline
+    )
+        where TEntity : class
+    {
+        entity
+            .Property(deadline)
+            .HasConversion(
+                value => value.ToUnixTimeMilliseconds(),
+                value => DateTimeOffset.FromUnixTimeMilliseconds(value)
+            );
     }
 }

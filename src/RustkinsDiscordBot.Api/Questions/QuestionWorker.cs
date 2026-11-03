@@ -45,12 +45,18 @@ public sealed class QuestionWorker(IServiceScopeFactory scopes, ILogger<Question
                     "Question publication failed for {QuestionId}",
                     question.Id
                 );
-                await store.FailPublicationAsync(
-                    question.Id,
-                    now,
-                    exception.GetType().Name,
-                    cancellationToken
-                );
+                if (
+                    await store.FailPublicationAsync(
+                        question.Id,
+                        now,
+                        exception.GetType().Name,
+                        cancellationToken
+                    )
+                )
+                    logger.LogError(
+                        "Question publication {QuestionId} moved to the dead-letter queue",
+                        question.Id
+                    );
             }
         }
         foreach (var question in await store.GetDueAnswerNoticesAsync(now, cancellationToken))
@@ -66,12 +72,18 @@ public sealed class QuestionWorker(IServiceScopeFactory scopes, ILogger<Question
                     "Question answer notice failed for {QuestionId}",
                     question.Id
                 );
-                await store.FailAnswerNoticeAsync(
-                    question.Id,
-                    now,
-                    exception.GetType().Name,
-                    cancellationToken
-                );
+                if (
+                    await store.FailAnswerNoticeAsync(
+                        question.Id,
+                        now,
+                        exception.GetType().Name,
+                        cancellationToken
+                    )
+                )
+                    logger.LogError(
+                        "Question answer notice {QuestionId} moved to the dead-letter queue",
+                        question.Id
+                    );
             }
         }
     }

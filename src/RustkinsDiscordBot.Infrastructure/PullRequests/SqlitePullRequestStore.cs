@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using RustkinsDiscordBot.Application.Operations;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.PullRequests.Models;
+using RustkinsDiscordBot.Infrastructure.Operations;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.PullRequests;
@@ -48,20 +50,16 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         DateTimeOffset now,
         CancellationToken cancellationToken
     ) =>
-        (
-            await db
-                .GitHubDeliveries.AsNoTracking()
-                .Where(row => row.State == "pending")
-                .ToListAsync(cancellationToken)
-        )
-            .Where(row => row.NextAttemptAt <= now)
-            .OrderBy(row => row.ReceivedAt)
+        await db
+            .GitHubDeliveries.AsNoTracking()
+            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .OrderBy(row => row.NextAttemptAt)
             .Take(20)
             .Select(row => new PendingPullRequest(
                 row.Id,
                 new PullRequestKey(row.RepositoryId, row.Repository, row.Number)
             ))
-            .ToArray();
+            .ToArrayAsync(cancellationToken);
 
     public async Task<TrackedPullRequest?> FindAsync(
         PullRequestKey key,
@@ -112,10 +110,16 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         if (row is null)
             return;
         row.State = "completed";
+        await DurableQueueCheckpoint.RecordAsync(
+            db,
+            DurableQueueNames.PullRequestDeliveries,
+            DateTimeOffset.UtcNow,
+            cancellationToken
+        );
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task FailAsync(
+    public async Task<bool> FailAsync(
         Guid deliveryId,
         DateTimeOffset now,
         string error,
@@ -123,13 +127,14 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
     )
     {
         var row = await db.GitHubDeliveries.FindAsync([deliveryId], cancellationToken);
-        if (row is null)
-            return;
+        if (row is null || row.State != "pending")
+            return false;
         row.Attempts++;
         row.State = row.Attempts >= 5 ? "failed" : "pending";
         row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
         row.LastError = error[..Math.Min(error.Length, 500)];
         await db.SaveChangesAsync(cancellationToken);
+        return row.State == "failed";
     }
 
     public async Task<IReadOnlyList<TrackedPullRequest>> GetReminderCandidatesAsync(
@@ -178,30 +183,33 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
     public async Task<IReadOnlyList<PendingReminder>> GetPendingRemindersAsync(
         DateTimeOffset now,
         CancellationToken cancellationToken
-    ) =>
-        (
-            await db
-                .PullRequestReminders.AsNoTracking()
-                .Where(row => row.State == "pending")
-                .ToListAsync(cancellationToken)
-        )
-            .Where(row => row.NextAttemptAt <= now)
+    )
+    {
+        var rows = await db
+            .PullRequestReminders.AsNoTracking()
+            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .OrderBy(row => row.NextAttemptAt)
             .Take(20)
             .Join(
-                await db.TrackedPullRequests.AsNoTracking().ToListAsync(cancellationToken),
+                db.TrackedPullRequests.AsNoTracking(),
                 reminder => new { reminder.RepositoryId, reminder.Number },
                 tracked => new { tracked.RepositoryId, tracked.Number },
                 (reminder, tracked) =>
-                    new PendingReminder(
-                        new PullRequestKey(
-                            tracked.RepositoryId,
-                            tracked.Repository,
-                            tracked.Number
-                        ),
-                        reminder.Ordinal
-                    )
+                    new
+                    {
+                        tracked.RepositoryId,
+                        tracked.Repository,
+                        tracked.Number,
+                        reminder.Ordinal,
+                    }
             )
+            .ToArrayAsync(cancellationToken);
+        return rows.Select(row => new PendingReminder(
+                new PullRequestKey(row.RepositoryId, row.Repository, row.Number),
+                row.Ordinal
+            ))
             .ToArray();
+    }
 
     public async Task CompleteReminderAsync(
         PendingReminder reminder,
@@ -216,10 +224,16 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
             return;
         row.State = "completed";
         row.SentAt = DateTimeOffset.UtcNow;
+        await DurableQueueCheckpoint.RecordAsync(
+            db,
+            DurableQueueNames.PullRequestReminders,
+            row.SentAt.Value,
+            cancellationToken
+        );
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task FailReminderAsync(
+    public async Task<bool> FailReminderAsync(
         PendingReminder reminder,
         DateTimeOffset now,
         CancellationToken cancellationToken
@@ -229,12 +243,13 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
             [reminder.Key.RepositoryId, reminder.Key.Number, reminder.Ordinal],
             cancellationToken
         );
-        if (row is null)
-            return;
+        if (row is null || row.State != "pending")
+            return false;
         row.Attempts++;
         row.State = row.Attempts >= 5 ? "failed" : "pending";
         row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
         await db.SaveChangesAsync(cancellationToken);
+        return row.State == "failed";
     }
 
     private static TrackedPullRequest ToModel(TrackedPrRow row) =>

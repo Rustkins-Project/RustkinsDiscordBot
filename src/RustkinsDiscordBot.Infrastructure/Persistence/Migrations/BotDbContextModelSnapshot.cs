@@ -52,11 +52,11 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.Property<long?>("MessageId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("NextAnswerNoticeAttemptAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("NextAnswerNoticeAttemptAt")
+                        .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("NextPublicationAttemptAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("NextPublicationAttemptAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("PublicationAttempts")
                         .HasColumnType("INTEGER");
@@ -99,6 +99,10 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ThreadId")
                         .IsUnique();
+
+                    b.HasIndex("AnswerNoticeState", "NextAnswerNoticeAttemptAt");
+
+                    b.HasIndex("PublicationState", "NextPublicationAttemptAt");
 
                     b.HasIndex("RequestedBy", "IdempotencyKey")
                         .IsUnique();
@@ -169,8 +173,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.Property<string>("LastError")
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("NextAttemptAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("NextAttemptAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("RefKey")
                         .IsRequired()
@@ -212,6 +216,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("State", "NextAttemptAt");
 
                     b.HasIndex("RunId", "Attempt", "Kind")
                         .IsUnique();
@@ -242,8 +248,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.Property<string>("LastError")
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("NextAttemptAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("NextAttemptAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTimeOffset>("ReceivedAt")
                         .HasColumnType("TEXT");
@@ -286,6 +292,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("State", "NextAttemptAt");
+
                     b.ToTable("CiWorkflowDeliveries");
                 });
 
@@ -314,6 +322,19 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.ToTable("CiWorkflowStates");
                 });
 
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.DurableQueueCheckpointRow", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("LastSucceededAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Name");
+
+                    b.ToTable("DurableQueueCheckpoints");
+                });
+
             modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.GitHubDeliveryRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -330,8 +351,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.Property<string>("LastError")
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("NextAttemptAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("NextAttemptAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("Number")
                         .HasColumnType("INTEGER");
@@ -351,6 +372,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("State", "NextAttemptAt");
 
                     b.ToTable("GitHubDeliveries");
                 });
@@ -381,8 +404,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("NextAttemptAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("NextAttemptAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("TEXT");
@@ -400,6 +423,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("State", "NextAttemptAt");
 
                     b.HasIndex("Subject", "Episode", "Kind")
                         .IsUnique();
@@ -447,8 +472,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.Property<int>("Attempts")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("NextAttemptAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("NextAttemptAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTimeOffset>("ReservedAt")
                         .HasColumnType("TEXT");
@@ -461,6 +486,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("RepositoryId", "Number", "Ordinal");
+
+                    b.HasIndex("State", "NextAttemptAt");
 
                     b.ToTable("PullRequestReminders");
                 });

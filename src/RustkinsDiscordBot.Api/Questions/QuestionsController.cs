@@ -91,6 +91,7 @@ public sealed class QuestionsController(QuestionWorkflow workflow) : ControllerB
         new(
             question.Id,
             question.Status,
+            question.PublicationStatus,
             question.ThreadUrl,
             question.Answer is null || question.ThreadId is null || question.GuildId is null
                 ? null

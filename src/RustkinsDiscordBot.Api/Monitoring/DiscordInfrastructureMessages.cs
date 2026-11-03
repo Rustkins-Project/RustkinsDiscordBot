@@ -9,6 +9,7 @@ namespace RustkinsDiscordBot.Api.Monitoring;
 
 public sealed class DiscordInfrastructureMessages(
     RestClient client,
+    DiscordMessageReconciler reconciler,
     IOptions<DiscordOptions> options
 ) : IInfrastructureMessages
 {
@@ -18,14 +19,13 @@ public sealed class DiscordInfrastructureMessages(
     )
     {
         var channelId = options.Value.Channels.Infrastructure;
-        var bot = await client.GetCurrentUserAsync(cancellationToken: cancellationToken);
-        await foreach (var message in client.GetMessagesAsync(channelId))
-            if (
-                message.Author.Id == bot.Id
-                && message.Content.EndsWith(Marker(notification.Id), StringComparison.Ordinal)
-            )
-                return true;
-        return false;
+        return await reconciler.FindAsync(
+            channelId,
+            Marker(notification.Id),
+            notification.CreatedAt,
+            cancellationToken
+        )
+            is not null;
     }
 
     public async Task SendAsync(

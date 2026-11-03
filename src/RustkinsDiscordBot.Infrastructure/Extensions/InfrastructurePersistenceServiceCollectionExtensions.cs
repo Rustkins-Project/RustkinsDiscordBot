@@ -3,10 +3,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 using RustkinsDiscordBot.Application.Monitoring.Contracts;
+using RustkinsDiscordBot.Application.Operations;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.Questions.Contracts;
 using RustkinsDiscordBot.Infrastructure.ContinuousIntegration;
 using RustkinsDiscordBot.Infrastructure.Monitoring;
+using RustkinsDiscordBot.Infrastructure.Operations;
 using RustkinsDiscordBot.Infrastructure.PullRequests;
 using RustkinsDiscordBot.Infrastructure.Questions;
 using RustkinsDiscordBot.Infrastructure.Retention;
@@ -51,6 +53,7 @@ public static class InfrastructurePersistenceServiceCollectionExtensions
         services.AddScoped<IQuestionStore, SqliteQuestionStore>();
         services.AddScoped<IWorkflowStore, SqliteWorkflowStore>();
         services.AddScoped<IInfrastructureStore, SqliteInfrastructureStore>();
+        services.AddScoped<IDurableQueueOperations, SqliteDurableQueueOperations>();
         services.AddScoped<SqliteRetentionStore>();
 
         return services;

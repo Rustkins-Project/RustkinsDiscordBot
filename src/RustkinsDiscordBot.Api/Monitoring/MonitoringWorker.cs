@@ -103,12 +103,18 @@ public sealed class MonitoringWorker(
                     "Infrastructure notification failed for {NotificationId}",
                     notification.Id
                 );
-                await store.FailAsync(
-                    notification.Id,
-                    now,
-                    exception.GetType().Name,
-                    cancellationToken
-                );
+                if (
+                    await store.FailAsync(
+                        notification.Id,
+                        now,
+                        exception.GetType().Name,
+                        cancellationToken
+                    )
+                )
+                    logger.LogError(
+                        "Infrastructure notification {NotificationId} moved to the dead-letter queue",
+                        notification.Id
+                    );
             }
     }
 }

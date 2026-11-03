@@ -1,0 +1,134 @@
+using System.Runtime.CompilerServices;
+using RustkinsDiscordBot.Api;
+
+namespace RustkinsDiscordBot.Tests;
+
+public sealed class DiscordMessageReconcilerTests
+{
+    [Fact]
+    public async Task MarkerAfterMoreThanOnePage_IsFoundWithinBound()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var messages = Enumerable
+            .Range(0, 250)
+            .Select(index => new Message(
+                42,
+                index == 149 ? "marker" : "other",
+                now.AddMinutes(-index)
+            ));
+
+        var found = await FindAsync(Stream(messages), now.AddDays(-1), default);
+
+        Assert.NotNull(found);
+        Assert.Equal("marker", found.Content);
+    }
+
+    [Fact]
+    public async Task MarkerBeyondMaximumPages_IsNotRead()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var read = 0;
+        var messages = Enumerable
+            .Range(0, DiscordMessageReconciler.PageSize * DiscordMessageReconciler.MaxPages + 10)
+            .Select(index => new Message(
+                42,
+                index == 505 ? "marker" : "other",
+                now.AddMinutes(-index)
+            ));
+
+        var found = await FindAsync(
+            CountingStream(messages, () => read++),
+            now.AddYears(-1),
+            default
+        );
+
+        Assert.Null(found);
+        Assert.InRange(
+            read,
+            DiscordMessageReconciler.PageSize * DiscordMessageReconciler.MaxPages,
+            DiscordMessageReconciler.PageSize * DiscordMessageReconciler.MaxPages + 1
+        );
+    }
+
+    [Fact]
+    public async Task MessagesOlderThanOperationWindow_AreNotReadFurther()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var read = 0;
+        var messages = Enumerable
+            .Range(0, 200)
+            .Select(index => new Message(
+                42,
+                index == 150 ? "marker" : "other",
+                now.AddMinutes(-index)
+            ));
+
+        var found = await FindAsync(
+            CountingStream(messages, () => read++),
+            now.AddMinutes(-20),
+            default
+        );
+
+        Assert.Null(found);
+        Assert.InRange(read, 21, 22);
+    }
+
+    [Fact]
+    public async Task Cancellation_StopsEnumeration()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            FindAsync(
+                Stream([new Message(42, "marker", DateTimeOffset.UtcNow)]),
+                DateTimeOffset.MinValue,
+                cancellation.Token
+            )
+        );
+    }
+
+    private static Task<Message?> FindAsync(
+        IAsyncEnumerable<Message> messages,
+        DateTimeOffset notBefore,
+        CancellationToken cancellationToken
+    ) =>
+        DiscordMessageReconciler.FindAsync(
+            messages,
+            message => message.AuthorId,
+            message => message.Content,
+            message => message.CreatedAt,
+            42,
+            "marker",
+            notBefore,
+            cancellationToken
+        );
+
+    private static async IAsyncEnumerable<Message> Stream(
+        IEnumerable<Message> messages,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
+    {
+        foreach (var message in messages)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return message;
+            await Task.Yield();
+        }
+    }
+
+    private static async IAsyncEnumerable<Message> CountingStream(
+        IEnumerable<Message> messages,
+        Action read,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default
+    )
+    {
+        await foreach (var message in Stream(messages, cancellationToken))
+        {
+            read();
+            yield return message;
+        }
+    }
+
+    private sealed record Message(ulong AuthorId, string Content, DateTimeOffset CreatedAt);
+}
