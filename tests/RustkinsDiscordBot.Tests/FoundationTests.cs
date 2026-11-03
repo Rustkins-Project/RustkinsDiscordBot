@@ -16,11 +16,11 @@ using RustkinsDiscordBot.Api.Http;
 using RustkinsDiscordBot.Api.Http.Responses;
 using RustkinsDiscordBot.Api.Questions;
 using RustkinsDiscordBot.Api.Questions.Contracts;
-using RustkinsDiscordBot.Application;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Application.Questions.Contracts;
 using RustkinsDiscordBot.Application.Questions.Models;
+using RustkinsDiscordBot.Application.Team;
 using RustkinsDiscordBot.Infrastructure;
 
 namespace RustkinsDiscordBot.Tests;

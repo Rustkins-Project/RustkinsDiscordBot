@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Api.Http;
-using RustkinsDiscordBot.Application;
+using RustkinsDiscordBot.Application.Team;
 
 namespace RustkinsDiscordBot.Api.Security;
 

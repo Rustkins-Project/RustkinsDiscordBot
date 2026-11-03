@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using RustkinsDiscordBot.Application.Team;
 
 namespace RustkinsDiscordBot.Application.Extensions;
 
