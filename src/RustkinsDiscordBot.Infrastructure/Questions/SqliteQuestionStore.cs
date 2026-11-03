@@ -78,14 +78,12 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
         CancellationToken cancellationToken
     )
     {
-        var rows = (
-            await db
-                .AgentQuestions.AsNoTracking()
-                .Where(row => row.PublicationState == "pending")
-                .ToListAsync(cancellationToken)
-        )
-            .Where(row => row.NextPublicationAttemptAt <= now)
-            .Take(20);
+        var rows = await db
+            .AgentQuestions.AsNoTracking()
+            .Where(row => row.PublicationState == "pending" && row.NextPublicationAttemptAt <= now)
+            .OrderBy(row => row.NextPublicationAttemptAt)
+            .Take(20)
+            .ToArrayAsync(cancellationToken);
         var result = new List<TeamQuestion>();
         foreach (var row in rows)
             result.Add(await ToModelAsync(row, cancellationToken));
@@ -199,14 +197,14 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
         CancellationToken cancellationToken
     )
     {
-        var rows = (
-            await db
-                .AgentQuestions.AsNoTracking()
-                .Where(row => row.AnswerNoticeState == "pending")
-                .ToListAsync(cancellationToken)
-        )
-            .Where(row => row.NextAnswerNoticeAttemptAt <= now)
-            .Take(20);
+        var rows = await db
+            .AgentQuestions.AsNoTracking()
+            .Where(row =>
+                row.AnswerNoticeState == "pending" && row.NextAnswerNoticeAttemptAt <= now
+            )
+            .OrderBy(row => row.NextAnswerNoticeAttemptAt)
+            .Take(20)
+            .ToArrayAsync(cancellationToken);
         var result = new List<TeamQuestion>();
         foreach (var row in rows)
             result.Add(await ToModelAsync(row, cancellationToken));

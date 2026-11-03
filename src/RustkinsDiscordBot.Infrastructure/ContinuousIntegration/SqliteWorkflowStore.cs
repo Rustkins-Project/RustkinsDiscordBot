@@ -76,19 +76,18 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
     public async Task<IReadOnlyList<PendingWorkflowDelivery>> GetDueDeliveriesAsync(
         DateTimeOffset now,
         CancellationToken cancellationToken
-    ) =>
-        (
-            await db
-                .CiWorkflowDeliveries.AsNoTracking()
-                .Where(row => row.State == "pending")
-                .ToListAsync(cancellationToken)
-        )
-            .Where(row => row.NextAttemptAt <= now)
-            .OrderBy(row => row.RunNumber)
+    )
+    {
+        var rows = await db
+            .CiWorkflowDeliveries.AsNoTracking()
+            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .OrderBy(row => row.NextAttemptAt)
+            .ThenBy(row => row.RunNumber)
             .ThenBy(row => row.Attempt)
             .Take(20)
-            .Select(row => new PendingWorkflowDelivery(row.Id, ToRun(row)))
-            .ToArray();
+            .ToArrayAsync(cancellationToken);
+        return rows.Select(row => new PendingWorkflowDelivery(row.Id, ToRun(row))).ToArray();
+    }
 
     public async Task ApplyAsync(
         PendingWorkflowDelivery delivery,
@@ -172,20 +171,13 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
         CancellationToken cancellationToken
     )
     {
-        var deliveries = await db
-            .CiWorkflowDeliveries.AsNoTracking()
-            .Where(row => row.State == "pending")
-            .ToListAsync(cancellationToken);
-        return (
-            await db
-                .CiNotifications.AsNoTracking()
-                .Where(row => row.State == "pending")
-                .ToListAsync(cancellationToken)
-        )
-            .Where(row => row.NextAttemptAt <= now)
+        var rows = await db
+            .CiNotifications.AsNoTracking()
+            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
             .Where(row =>
-                !deliveries.Any(delivery =>
-                    delivery.RepositoryId == row.RepositoryId
+                !db.CiWorkflowDeliveries.Any(delivery =>
+                    delivery.State == "pending"
+                    && delivery.RepositoryId == row.RepositoryId
                     && delivery.WorkflowId == row.WorkflowId
                     && delivery.RefKey == row.RefKey
                     && (
@@ -194,10 +186,10 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
                     )
                 )
             )
-            .OrderBy(row => row.CreatedAt)
+            .OrderBy(row => row.NextAttemptAt)
             .Take(20)
-            .Select(ToNotification)
-            .ToArray();
+            .ToArrayAsync(cancellationToken);
+        return rows.Select(ToNotification).ToArray();
     }
 
     public async Task<IReadOnlyList<WorkflowNotification>> GetUnconfirmedNotificationsAsync(

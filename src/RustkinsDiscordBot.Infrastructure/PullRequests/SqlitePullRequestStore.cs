@@ -48,20 +48,16 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         DateTimeOffset now,
         CancellationToken cancellationToken
     ) =>
-        (
-            await db
-                .GitHubDeliveries.AsNoTracking()
-                .Where(row => row.State == "pending")
-                .ToListAsync(cancellationToken)
-        )
-            .Where(row => row.NextAttemptAt <= now)
-            .OrderBy(row => row.ReceivedAt)
+        await db
+            .GitHubDeliveries.AsNoTracking()
+            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .OrderBy(row => row.NextAttemptAt)
             .Take(20)
             .Select(row => new PendingPullRequest(
                 row.Id,
                 new PullRequestKey(row.RepositoryId, row.Repository, row.Number)
             ))
-            .ToArray();
+            .ToArrayAsync(cancellationToken);
 
     public async Task<TrackedPullRequest?> FindAsync(
         PullRequestKey key,
@@ -178,30 +174,33 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
     public async Task<IReadOnlyList<PendingReminder>> GetPendingRemindersAsync(
         DateTimeOffset now,
         CancellationToken cancellationToken
-    ) =>
-        (
-            await db
-                .PullRequestReminders.AsNoTracking()
-                .Where(row => row.State == "pending")
-                .ToListAsync(cancellationToken)
-        )
-            .Where(row => row.NextAttemptAt <= now)
+    )
+    {
+        var rows = await db
+            .PullRequestReminders.AsNoTracking()
+            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .OrderBy(row => row.NextAttemptAt)
             .Take(20)
             .Join(
-                await db.TrackedPullRequests.AsNoTracking().ToListAsync(cancellationToken),
+                db.TrackedPullRequests.AsNoTracking(),
                 reminder => new { reminder.RepositoryId, reminder.Number },
                 tracked => new { tracked.RepositoryId, tracked.Number },
                 (reminder, tracked) =>
-                    new PendingReminder(
-                        new PullRequestKey(
-                            tracked.RepositoryId,
-                            tracked.Repository,
-                            tracked.Number
-                        ),
-                        reminder.Ordinal
-                    )
+                    new
+                    {
+                        tracked.RepositoryId,
+                        tracked.Repository,
+                        tracked.Number,
+                        reminder.Ordinal,
+                    }
             )
+            .ToArrayAsync(cancellationToken);
+        return rows.Select(row => new PendingReminder(
+                new PullRequestKey(row.RepositoryId, row.Repository, row.Number),
+                row.Ordinal
+            ))
             .ToArray();
+    }
 
     public async Task CompleteReminderAsync(
         PendingReminder reminder,

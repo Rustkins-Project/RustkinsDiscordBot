@@ -207,18 +207,16 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
     public async Task<IReadOnlyList<InfrastructureNotification>> GetDueNotificationsAsync(
         DateTimeOffset now,
         CancellationToken cancellationToken
-    ) =>
-        (
-            await db
-                .InfrastructureNotifications.AsNoTracking()
-                .Where(row => row.State == "pending")
-                .ToListAsync(cancellationToken)
-        )
-            .Where(row => row.NextAttemptAt <= now)
-            .OrderBy(row => row.CreatedAt)
+    )
+    {
+        var rows = await db
+            .InfrastructureNotifications.AsNoTracking()
+            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .OrderBy(row => row.NextAttemptAt)
             .Take(20)
-            .Select(ToNotification)
-            .ToArray();
+            .ToArrayAsync(cancellationToken);
+        return rows.Select(ToNotification).ToArray();
+    }
 
     public async Task CompleteAsync(Guid id, CancellationToken cancellationToken)
     {
