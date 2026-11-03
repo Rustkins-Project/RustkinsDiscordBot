@@ -9,14 +9,14 @@ public sealed record TeamQuestion(
     string Question,
     string Context,
     IReadOnlyList<QuestionReference> References,
-    string Status,
+    QuestionStatus Status,
     DateTimeOffset CreatedAt,
     ulong? GuildId,
     ulong? ChannelId,
     ulong? MessageId,
     ulong? ThreadId,
     ValidatedAnswer? Answer,
-    string PublicationStatus = "pending"
+    QuestionPublicationStatus PublicationStatus = QuestionPublicationStatus.Pending
 )
 {
     public string? ThreadUrl =>

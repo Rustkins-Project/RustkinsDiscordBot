@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Threading.RateLimiting;
@@ -69,6 +70,16 @@ public static class HostHttpServiceCollectionExtensions
             options.OnRejected = async (context, cancellationToken) =>
             {
                 context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                {
+                    var retryAfterSeconds = Math.Max(
+                        1,
+                        (long)Math.Ceiling(retryAfter.TotalSeconds)
+                    );
+                    context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString(
+                        CultureInfo.InvariantCulture
+                    );
+                }
                 await context
                     .HttpContext.RequestServices.GetRequiredService<IProblemDetailsService>()
                     .WriteAsync(

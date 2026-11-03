@@ -66,8 +66,8 @@ public sealed class QuestionsController(QuestionWorkflow workflow) : ControllerB
     private static QuestionResponse ToResponse(TeamQuestion question) =>
         new(
             question.Id,
-            question.Status,
-            question.PublicationStatus,
+            question.Status.ToValue(),
+            question.PublicationStatus.ToValue(),
             question.ThreadUrl,
             question.Answer is null || question.ThreadId is null || question.GuildId is null
                 ? null

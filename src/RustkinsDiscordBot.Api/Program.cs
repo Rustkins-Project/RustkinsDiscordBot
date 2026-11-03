@@ -1,6 +1,13 @@
 using RustkinsDiscordBot.Api.Extensions;
+using RustkinsDiscordBot.Api.Http;
 using RustkinsDiscordBot.Application.Extensions;
 using RustkinsDiscordBot.Infrastructure.Extensions;
+
+if (args.Contains("--health-check", StringComparer.Ordinal))
+{
+    Environment.ExitCode = await ContainerHealthCheck.RunAsync();
+    return;
+}
 
 var builder = WebApplication.CreateBuilder(args);
 builder.ConfigureRustkinsBotHost();

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Application.Discord;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.PullRequests.Models;
@@ -109,8 +110,12 @@ public sealed class DiscordPullRequestMessages(
             is not null
         )
             return;
+        var teams =
+            snapshot.RequestedTeams.Count == 0
+                ? string.Empty
+                : $"Équipes : {string.Join(", ", snapshot.RequestedTeams.Select(team => DiscordText.Sanitize(team, 100)))}";
         var content =
-            $"Rappel review : {snapshot.Repository} #{snapshot.Number} {snapshot.Url} {string.Join(" ", mentions.Select(id => $"<@{id}>"))} {marker}";
+            $"Rappel review : {snapshot.Repository} #{snapshot.Number} {snapshot.Url} {string.Join(" ", mentions.Select(id => $"<@{id}>"))} {teams} {marker}";
         await client.SendMessageAsync(
             channelId,
             new MessageProperties()

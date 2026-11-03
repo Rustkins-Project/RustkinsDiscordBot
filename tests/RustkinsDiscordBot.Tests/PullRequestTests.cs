@@ -162,6 +162,41 @@ public sealed class PullRequestTests
         Assert.Single(messages.Reminders);
     }
 
+    [Fact]
+    public async Task Reminder_TeamReviewRequestIsActionable()
+    {
+        await using var database = new TestDatabase();
+        await database.MigrateAsync();
+        await using var db = database.CreateContext();
+        var store = new SqlitePullRequestStore(db);
+        var source = new FakeSource
+        {
+            Snapshot = new FakeSource().Snapshot with
+            {
+                RequestedReviewers = [],
+                RequestedTeams = ["backend"],
+            },
+        };
+        var coordinator = new PullRequestCoordinator(source, new FakeMessages(), store, Team());
+        await coordinator.SynchronizeAsync(Key, default);
+        var now = source.Snapshot.CreatedAt.AddHours(49);
+
+        await coordinator.RemindAsync(
+            (await store.FindAsync(Key, default))!,
+            now,
+            TimeSpan.FromHours(48),
+            TimeSpan.FromHours(48),
+            2,
+            default
+        );
+
+        Assert.Single(await store.GetPendingRemindersAsync(now, default));
+        Assert.Contains(
+            "Équipes demandées : backend",
+            PullRequestCoordinator.Format(source.Snapshot, [])
+        );
+    }
+
     private static TeamDirectory Team() =>
         new([
             new TeamMemberInput(200, "alice"),
@@ -186,6 +221,7 @@ public sealed class PullRequestTests
                 "open",
                 DateTimeOffset.UtcNow.AddHours(-50),
                 ["alice"],
+                [],
                 0,
                 0,
                 [],

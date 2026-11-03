@@ -30,7 +30,7 @@ public interface IWorkflowStore
     );
     Task<IReadOnlyList<WorkflowNotification>> GetUnconfirmedNotificationsAsync(
         WorkflowRun run,
-        string kind,
+        WorkflowNotificationKind kind,
         CancellationToken cancellationToken
     );
     Task CompleteNotificationAsync(Guid id, CancellationToken cancellationToken);

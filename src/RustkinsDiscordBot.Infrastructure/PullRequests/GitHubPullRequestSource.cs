@@ -31,6 +31,9 @@ public sealed class GitHubPullRequestSource(GitHubApiClient api) : IPullRequestS
             .EnumerateArray()
             .Select(item => item.GetProperty("login").GetString()!)
             .ToArray();
+        var requestedTeams = root.TryGetProperty("requested_teams", out var teams)
+            ? teams.EnumerateArray().Select(item => item.GetProperty("slug").GetString()!).ToArray()
+            : [];
         var reviews = await GetPagesAsync($"{path}/pulls/{key.Number}/reviews", cancellationToken);
         var latest = reviews
             .Where(item =>
@@ -90,6 +93,7 @@ public sealed class GitHubPullRequestSource(GitHubApiClient api) : IPullRequestS
             state,
             root.GetProperty("created_at").GetDateTimeOffset(),
             reviewers,
+            requestedTeams,
             root.GetProperty("comments").GetInt32()
                 + root.GetProperty("review_comments").GetInt32(),
             reviews.Count,
@@ -105,7 +109,8 @@ public sealed class GitHubPullRequestSource(GitHubApiClient api) : IPullRequestS
     )
     {
         var results = new List<JsonElement>();
-        for (var page = 1; page <= 20; page++)
+        const int maximumPages = 20;
+        for (var page = 1; page <= maximumPages; page++)
         {
             using var response = await GetAsync(
                 $"{path}?per_page=100&page={page}",
@@ -114,8 +119,16 @@ public sealed class GitHubPullRequestSource(GitHubApiClient api) : IPullRequestS
             var items = response.RootElement.EnumerateArray().ToArray();
             results.AddRange(items.Select(item => item.Clone()));
             if (items.Length < 100)
-                break;
+                return results;
         }
+        using var overflow = await GetAsync(
+            $"{path}?per_page=1&page={maximumPages * 100 + 1}",
+            cancellationToken
+        );
+        if (overflow.RootElement.GetArrayLength() > 0)
+            throw new InvalidOperationException(
+                $"GitHub review history exceeds the supported {maximumPages * 100} events."
+            );
         return results;
     }
 

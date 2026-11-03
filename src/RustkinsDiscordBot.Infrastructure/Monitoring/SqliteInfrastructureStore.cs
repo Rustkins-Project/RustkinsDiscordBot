@@ -30,7 +30,10 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
                 .InfrastructureNotifications.AsNoTracking()
                 .Where(row =>
                     row.Subject.StartsWith($"job:{repository}:")
-                    && (row.State == "pending" || row.State == "failed")
+                    && (
+                        row.State == DurableQueueState.Pending.ToValue()
+                        || row.State == DurableQueueState.Failed.ToValue()
+                    )
                 )
                 .ToListAsync(cancellationToken)
         )
@@ -68,11 +71,18 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
                     notification =>
                         notification.Subject == subject
                         && notification.Episode == row.Episode
-                        && notification.Kind == "runner-online",
+                        && notification.Kind
+                            == InfrastructureNotificationKind.RunnerOnline.ToValue(),
                     cancellationToken
                 );
-                if (recovery is not null && recovery.State is "pending" or "failed")
-                    recovery.State = "cancelled";
+                if (
+                    recovery is not null
+                    && (
+                        recovery.State == DurableQueueState.Pending.ToValue()
+                        || recovery.State == DurableQueueState.Failed.ToValue()
+                    )
+                )
+                    recovery.State = DurableQueueState.Cancelled.ToValue();
                 row.Offline = true;
                 row.Episode++;
                 row.ConsecutiveOffline = 0;
@@ -82,7 +92,7 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
                 AddNotification(
                     subject,
                     row.Episode,
-                    "runner-offline",
+                    InfrastructureNotificationKind.RunnerOffline,
                     runner.Name,
                     $"https://github.com/organizations/{Uri.EscapeDataString(runner.Organization)}/settings/actions/runners",
                     now
@@ -94,20 +104,20 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
                 notification =>
                     notification.Subject == subject
                     && notification.Episode == row.Episode
-                    && notification.Kind == "runner-offline",
+                    && notification.Kind == InfrastructureNotificationKind.RunnerOffline.ToValue(),
                 cancellationToken
             );
-            if (alert?.State == "completed")
+            if (alert?.State == DurableQueueState.Completed.ToValue())
                 AddNotification(
                     subject,
                     row.Episode,
-                    "runner-online",
+                    InfrastructureNotificationKind.RunnerOnline,
                     runner.Name,
                     $"https://github.com/organizations/{Uri.EscapeDataString(runner.Organization)}/settings/actions/runners",
                     now
                 );
             else if (alert is not null)
-                alert.State = "cancelled";
+                alert.State = DurableQueueState.Cancelled.ToValue();
             row.Offline = false;
             row.ConsecutiveOffline = 0;
         }
@@ -153,11 +163,18 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
                     notification =>
                         notification.Subject == JobSubject(repository, job.Id)
                         && notification.Episode == row.Episode
-                        && notification.Kind == "job-resolved",
+                        && notification.Kind
+                            == InfrastructureNotificationKind.JobResolved.ToValue(),
                     cancellationToken
                 );
-                if (resolution is not null && resolution.State is "pending" or "failed")
-                    resolution.State = "cancelled";
+                if (
+                    resolution is not null
+                    && (
+                        resolution.State == DurableQueueState.Pending.ToValue()
+                        || resolution.State == DurableQueueState.Failed.ToValue()
+                    )
+                )
+                    resolution.State = DurableQueueState.Cancelled.ToValue();
                 row.Active = true;
                 row.Episode++;
                 row.FirstSeenAt = now;
@@ -171,14 +188,14 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
                     notification =>
                         notification.Subject == JobSubject(repository, job.Id)
                         && notification.Episode == row.Episode
-                        && notification.Kind == "job-queued",
+                        && notification.Kind == InfrastructureNotificationKind.JobQueued.ToValue(),
                     cancellationToken
                 )
             )
                 AddNotification(
                     JobSubject(repository, job.Id),
                     row.Episode,
-                    "job-queued",
+                    InfrastructureNotificationKind.JobQueued,
                     job.Name,
                     job.Url,
                     now
@@ -191,20 +208,26 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
                 notification =>
                     notification.Subject == JobSubject(repository, row.JobId)
                     && notification.Episode == row.Episode
-                    && notification.Kind == "job-queued",
+                    && notification.Kind == InfrastructureNotificationKind.JobQueued.ToValue(),
                 cancellationToken
             );
-            if (alert?.State == "completed" && notifyResolution)
+            if (alert?.State == DurableQueueState.Completed.ToValue() && notifyResolution)
                 AddNotification(
                     JobSubject(repository, row.JobId),
                     row.Episode,
-                    "job-resolved",
+                    InfrastructureNotificationKind.JobResolved,
                     row.Name,
                     row.Url,
                     now
                 );
-            else if (alert is not null && alert.State is "pending" or "failed")
-                alert.State = "cancelled";
+            else if (
+                alert is not null
+                && (
+                    alert.State == DurableQueueState.Pending.ToValue()
+                    || alert.State == DurableQueueState.Failed.ToValue()
+                )
+            )
+                alert.State = DurableQueueState.Cancelled.ToValue();
         }
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -217,7 +240,9 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
     {
         var rows = await db
             .InfrastructureNotifications.AsNoTracking()
-            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .Where(row =>
+                row.State == DurableQueueState.Pending.ToValue() && row.NextAttemptAt <= now
+            )
             .OrderBy(row => row.NextAttemptAt)
             .Take(20)
             .ToArrayAsync(cancellationToken);
@@ -227,9 +252,15 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
     public async Task CompleteAsync(Guid id, CancellationToken cancellationToken)
     {
         var row = await db.InfrastructureNotifications.FindAsync([id], cancellationToken);
-        if (row is null || row.State is not ("pending" or "failed"))
+        if (
+            row is null
+            || (
+                row.State != DurableQueueState.Pending.ToValue()
+                && row.State != DurableQueueState.Failed.ToValue()
+            )
+        )
             return;
-        row.State = "completed";
+        row.State = DurableQueueState.Completed.ToValue();
         row.SentAt = _timeProvider.GetUtcNow();
         await DurableQueueCheckpoint.RecordAsync(
             db,
@@ -250,15 +281,19 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
     )
     {
         var row = await db.InfrastructureNotifications.FindAsync([id], cancellationToken);
-        if (row is null || row.State != "pending")
+        if (row is null || row.State != DurableQueueState.Pending.ToValue())
             return false;
         row.Attempts++;
-        row.State = !retryable || row.Attempts >= 5 ? "failed" : "pending";
+        row.State = (
+            !retryable || row.Attempts >= 5 ? DurableQueueState.Failed : DurableQueueState.Pending
+        ).ToValue();
         row.NextAttemptAt =
-            row.State == "pending" ? RetrySchedule.Next(now, row.Attempts, retryNotBefore) : now;
+            row.State == DurableQueueState.Pending.ToValue()
+                ? RetrySchedule.Next(now, row.Attempts, retryNotBefore)
+                : now;
         row.LastError = errorCode[..Math.Min(errorCode.Length, 100)];
         await db.SaveChangesAsync(cancellationToken);
-        return row.State == "failed";
+        return row.State == DurableQueueState.Failed.ToValue();
     }
 
     private async Task<IReadOnlyList<InfrastructureNotification>> UnconfirmedAsync(
@@ -269,7 +304,11 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
             await db
                 .InfrastructureNotifications.AsNoTracking()
                 .Where(row =>
-                    row.Subject == subject && (row.State == "pending" || row.State == "failed")
+                    row.Subject == subject
+                    && (
+                        row.State == DurableQueueState.Pending.ToValue()
+                        || row.State == DurableQueueState.Failed.ToValue()
+                    )
                 )
                 .ToListAsync(cancellationToken)
         )
@@ -279,7 +318,7 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
     private void AddNotification(
         string subject,
         int episode,
-        string kind,
+        InfrastructureNotificationKind kind,
         string name,
         string url,
         DateTimeOffset now
@@ -290,7 +329,7 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
                 Id = Guid.NewGuid(),
                 Subject = subject,
                 Episode = episode,
-                Kind = kind,
+                Kind = kind.ToValue(),
                 Name = name,
                 Url = url,
                 CreatedAt = now,
@@ -299,7 +338,14 @@ public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? tim
         );
 
     private static InfrastructureNotification ToNotification(InfrastructureNotificationRow row) =>
-        new(row.Id, row.Kind, row.Subject, row.Name, row.Url, row.CreatedAt);
+        new(
+            row.Id,
+            InfrastructureNotificationKindValues.Parse(row.Kind),
+            row.Subject,
+            row.Name,
+            row.Url,
+            row.CreatedAt
+        );
 
     private static string RunnerSubject(string organization, long id) =>
         $"runner:{organization}:{id}";

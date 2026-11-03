@@ -17,7 +17,7 @@ Je n'ai trouvé ni secret commité, ni vulnérabilité NuGet connue, ni défaut 
 | P0 | Critique : compromission ou perte de données imminente | 0 |
 | P1 | Élevée : fiabilité, disponibilité ou récupération fortement affectée | 5 |
 | P2 | Moyenne : sécurité en profondeur, contrat, testabilité ou robustesse | 7 |
-| P3 | Faible : dette technique, maintenance et durcissement | 8 |
+| P3 | Faible : dette technique, maintenance et durcissement | 6 |
 
 ## 2. Vérifications exécutées
 
@@ -156,14 +156,6 @@ Extraire un `GitHubInstallationTokenProvider` singleton thread-safe, gardant uni
 
 [Dockerfile](Dockerfile#L1) utilise les tags flottants `sdk:10.0` et `aspnet:10.0`, puis installe `curl` uniquement pour le healthcheck. Épingler au minimum le patch/digest selon la politique de mise à jour, et évaluer un probe ne nécessitant pas un paquet additionnel. Ajouter en CI un démarrage/smoke test de l'image produite, pas seulement sa construction.
 
-### P3-05 — La dépendance Discord est encore une bêta
-
-Le runtime dépend de `NetCord.Hosting 1.0.0-beta.28` dans [Directory.Packages.props](Directory.Packages.props#L1). Au jour de l'audit, NuGet propose `beta.29`. Une bêta n'est pas nécessairement impropre, mais elle augmente le risque de rupture et exige des tests d'adaptateur solides. Examiner le changelog, mettre à jour prudemment et définir une politique explicite d'acceptation des préversions.
-
-### P3-06 — Le contrat OpenAPI n'est ni versionné ni vérifié en CI
-
-OpenAPI/Scalar n'est exposé qu'en développement, ce qui est raisonnable pour une API privée. Cependant, le package de versioning est seulement déclaré dans le catalogue central sans être utilisé, les routes restent `/internal/*`, et la CI ne génère pas le document. Le document d'architecture prévoit une version explicite lors d'une rupture : formaliser dès maintenant la règle, supprimer la version de package inutilisée si elle n'est pas encore nécessaire, et ajouter un test/snapshot de génération pour les routes clients IA.
-
 ### P3-07 — Le rate limiting n'aide pas le client à reprendre proprement
 
 La réponse 429 est un Problem Details correct, mais [HostHttpServiceCollectionExtensions.cs](src/RustkinsDiscordBot.Api/Extensions/HostHttpServiceCollectionExtensions.cs#L35) ne renvoie pas `Retry-After`. Le compteur est en mémoire, donc réinitialisé au redémarrage et non partagé entre replicas. Ajouter `Retry-After` depuis les métadonnées du lease ; documenter le caractère mono-instance ou adopter un quota partagé si le déploiement évolue.
@@ -191,7 +183,7 @@ La réponse 429 est un Problem Details correct, mais [HostHttpServiceCollectionE
 3. **Rendre les files efficaces** : timestamps requêtables, index et sélection SQL bornée.
 4. **Stabiliser les contrats** : policy service/IA, erreurs 422 homogènes et `Retry-After`.
 5. **Fermer les trous de test** : adaptateurs Discord réels simulés, crash windows, concurrence, Unicode/Markdown, couverture API en CI.
-6. **Traiter la dette P3** : frontières de dépendances, types d'état, CI/Docker, NetCord et contrat OpenAPI.
+6. **Traiter la dette P3** : frontières de dépendances, types d'état, CI/Docker, rate limiting et limites GitHub.
 
 ## 8. Critères de sortie proposés
 

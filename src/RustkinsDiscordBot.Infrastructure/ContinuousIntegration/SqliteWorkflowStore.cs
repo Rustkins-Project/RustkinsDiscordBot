@@ -86,7 +86,9 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
     {
         var rows = await db
             .CiWorkflowDeliveries.AsNoTracking()
-            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .Where(row =>
+                row.State == DurableQueueState.Pending.ToValue() && row.NextAttemptAt <= now
+            )
             .OrderBy(row => row.NextAttemptAt)
             .ThenBy(row => row.RunNumber)
             .ThenBy(row => row.Attempt)
@@ -103,7 +105,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var row = await db.CiWorkflowDeliveries.FindAsync([delivery.Id], cancellationToken);
-        if (row is null || row.State != "pending")
+        if (row is null || row.State != DurableQueueState.Pending.ToValue())
             return;
         var run = delivery.Run;
         var state = await db.CiWorkflowStates.FindAsync(
@@ -126,31 +128,37 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
             var kind = cursor.NotificationFor(run);
             if (kind is not null)
             {
-                var opposite = kind == "failure" ? "recovery" : "failure";
+                var opposite =
+                    kind == WorkflowNotificationKind.Failure
+                        ? WorkflowNotificationKind.Recovery
+                        : WorkflowNotificationKind.Failure;
                 var unsent = await db
                     .CiNotifications.Where(item =>
                         item.RepositoryId == run.RepositoryId
                         && item.WorkflowId == run.WorkflowId
                         && item.RefKey == run.RefKey
-                        && item.Kind == opposite
-                        && (item.State == "pending" || item.State == "failed")
+                        && item.Kind == opposite.ToValue()
+                        && (
+                            item.State == DurableQueueState.Pending.ToValue()
+                            || item.State == DurableQueueState.Failed.ToValue()
+                        )
                     )
                     .ToListAsync(cancellationToken);
                 if (unsent.Count > 0)
                 {
                     foreach (var item in unsent)
-                        item.State = "cancelled";
+                        item.State = DurableQueueState.Cancelled.ToValue();
                 }
                 else
                     db.CiNotifications.Add(
-                        ToNotificationRow(Guid.NewGuid(), run, kind, failedJobs)
+                        ToNotificationRow(Guid.NewGuid(), run, kind.Value, failedJobs)
                     );
             }
             state.RunNumber = run.RunNumber;
             state.Attempt = run.Attempt;
             state.Conclusion = cursor.NextConclusion(run);
         }
-        row.State = "completed";
+        row.State = DurableQueueState.Completed.ToValue();
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.WorkflowDeliveries,
@@ -171,15 +179,19 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
     )
     {
         var row = await db.CiWorkflowDeliveries.FindAsync([id], cancellationToken);
-        if (row is null || row.State != "pending")
+        if (row is null || row.State != DurableQueueState.Pending.ToValue())
             return false;
         row.Attempts++;
-        row.State = !retryable || row.Attempts >= 5 ? "failed" : "pending";
+        row.State = (
+            !retryable || row.Attempts >= 5 ? DurableQueueState.Failed : DurableQueueState.Pending
+        ).ToValue();
         row.NextAttemptAt =
-            row.State == "pending" ? RetrySchedule.Next(now, row.Attempts, retryNotBefore) : now;
+            row.State == DurableQueueState.Pending.ToValue()
+                ? RetrySchedule.Next(now, row.Attempts, retryNotBefore)
+                : now;
         row.LastError = errorCode[..Math.Min(errorCode.Length, 100)];
         await db.SaveChangesAsync(cancellationToken);
-        return row.State == "failed";
+        return row.State == DurableQueueState.Failed.ToValue();
     }
 
     public async Task<IReadOnlyList<WorkflowNotification>> GetDueNotificationsAsync(
@@ -189,10 +201,12 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
     {
         var rows = await db
             .CiNotifications.AsNoTracking()
-            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .Where(row =>
+                row.State == DurableQueueState.Pending.ToValue() && row.NextAttemptAt <= now
+            )
             .Where(row =>
                 !db.CiWorkflowDeliveries.Any(delivery =>
-                    delivery.State == "pending"
+                    delivery.State == DurableQueueState.Pending.ToValue()
                     && delivery.RepositoryId == row.RepositoryId
                     && delivery.WorkflowId == row.WorkflowId
                     && delivery.RefKey == row.RefKey
@@ -210,7 +224,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
 
     public async Task<IReadOnlyList<WorkflowNotification>> GetUnconfirmedNotificationsAsync(
         WorkflowRun run,
-        string kind,
+        WorkflowNotificationKind kind,
         CancellationToken cancellationToken
     ) =>
         (
@@ -220,8 +234,11 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
                     row.RepositoryId == run.RepositoryId
                     && row.WorkflowId == run.WorkflowId
                     && row.RefKey == run.RefKey
-                    && row.Kind == kind
-                    && (row.State == "pending" || row.State == "failed")
+                    && row.Kind == kind.ToValue()
+                    && (
+                        row.State == DurableQueueState.Pending.ToValue()
+                        || row.State == DurableQueueState.Failed.ToValue()
+                    )
                 )
                 .ToListAsync(cancellationToken)
         )
@@ -231,9 +248,15 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
     public async Task CompleteNotificationAsync(Guid id, CancellationToken cancellationToken)
     {
         var row = await db.CiNotifications.FindAsync([id], cancellationToken);
-        if (row is null || row.State is not ("pending" or "failed"))
+        if (
+            row is null
+            || (
+                row.State != DurableQueueState.Pending.ToValue()
+                && row.State != DurableQueueState.Failed.ToValue()
+            )
+        )
             return;
-        row.State = "completed";
+        row.State = DurableQueueState.Completed.ToValue();
         row.SentAt = _timeProvider.GetUtcNow();
         await DurableQueueCheckpoint.RecordAsync(
             db,
@@ -254,21 +277,25 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
     )
     {
         var row = await db.CiNotifications.FindAsync([id], cancellationToken);
-        if (row is null || row.State != "pending")
+        if (row is null || row.State != DurableQueueState.Pending.ToValue())
             return false;
         row.Attempts++;
-        row.State = !retryable || row.Attempts >= 5 ? "failed" : "pending";
+        row.State = (
+            !retryable || row.Attempts >= 5 ? DurableQueueState.Failed : DurableQueueState.Pending
+        ).ToValue();
         row.NextAttemptAt =
-            row.State == "pending" ? RetrySchedule.Next(now, row.Attempts, retryNotBefore) : now;
+            row.State == DurableQueueState.Pending.ToValue()
+                ? RetrySchedule.Next(now, row.Attempts, retryNotBefore)
+                : now;
         row.LastError = errorCode[..Math.Min(errorCode.Length, 100)];
         await db.SaveChangesAsync(cancellationToken);
-        return row.State == "failed";
+        return row.State == DurableQueueState.Failed.ToValue();
     }
 
     private CiNotificationRow ToNotificationRow(
         Guid id,
         WorkflowRun run,
-        string kind,
+        WorkflowNotificationKind kind,
         IReadOnlyList<string> jobs
     )
     {
@@ -288,7 +315,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
             Conclusion = run.Conclusion,
             HeadSha = run.HeadSha,
             Url = run.Url,
-            Kind = kind,
+            Kind = kind.ToValue(),
             FailedJobsJson = JsonSerializer.Serialize(jobs),
             CreatedAt = now,
             NextAttemptAt = now,
@@ -331,7 +358,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
         new(
             row.Id,
             ToRun(row),
-            row.Kind,
+            WorkflowNotificationKindValues.Parse(row.Kind),
             JsonSerializer.Deserialize<string[]>(row.FailedJobsJson) ?? [],
             row.CreatedAt
         );

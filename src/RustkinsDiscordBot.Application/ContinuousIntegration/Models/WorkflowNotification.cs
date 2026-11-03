@@ -5,7 +5,7 @@ namespace RustkinsDiscordBot.Application.ContinuousIntegration.Models;
 public sealed record WorkflowNotification(
     Guid Id,
     WorkflowRun Run,
-    string Kind,
+    WorkflowNotificationKind Kind,
     IReadOnlyList<string> FailedJobs,
     DateTimeOffset CreatedAt = default
 );

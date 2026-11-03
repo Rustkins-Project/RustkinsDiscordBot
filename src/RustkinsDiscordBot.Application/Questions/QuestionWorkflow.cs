@@ -35,7 +35,7 @@ public sealed class QuestionWorkflow(
             input.Question.Trim(),
             input.Context.Trim(),
             input.References,
-            "pending",
+            QuestionStatus.Pending,
             now,
             null,
             null,
@@ -86,7 +86,7 @@ public sealed class QuestionWorkflow(
         if (
             question is null
             || question.GuildId != selection.GuildId
-            || question.Status != "pending"
+            || question.Status != QuestionStatus.Pending
             || selection.MessageId == 0
             || selection.AnsweredByDiscordId == 0
             || string.IsNullOrWhiteSpace(selection.Content)

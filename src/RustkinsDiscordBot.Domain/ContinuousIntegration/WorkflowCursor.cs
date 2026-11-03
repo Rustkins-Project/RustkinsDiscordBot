@@ -13,11 +13,11 @@ public sealed record WorkflowCursor(int RunNumber, int Attempt, string? Conclusi
             _ => Conclusion,
         };
 
-    public string? NotificationFor(WorkflowRun run) =>
+    public WorkflowNotificationKind? NotificationFor(WorkflowRun run) =>
         run.Conclusion switch
         {
-            "failure" when Conclusion != "failure" => "failure",
-            "success" when Conclusion == "failure" => "recovery",
+            "failure" when Conclusion != "failure" => WorkflowNotificationKind.Failure,
+            "success" when Conclusion == "failure" => WorkflowNotificationKind.Recovery,
             _ => null,
         };
 }
