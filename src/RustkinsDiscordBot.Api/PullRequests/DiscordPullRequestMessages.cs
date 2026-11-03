@@ -8,8 +8,11 @@ using RustkinsDiscordBot.Domain.PullRequests;
 
 namespace RustkinsDiscordBot.Api.PullRequests;
 
-public sealed class DiscordPullRequestMessages(RestClient client, IOptions<DiscordOptions> options)
-    : IPullRequestMessages
+public sealed class DiscordPullRequestMessages(
+    RestClient client,
+    DiscordMessageReconciler reconciler,
+    IOptions<DiscordOptions> options
+) : IPullRequestMessages
 {
     public async Task<DiscordMessageReference> UpsertAsync(
         PullRequestSnapshot snapshot,
@@ -35,21 +38,22 @@ public sealed class DiscordPullRequestMessages(RestClient client, IOptions<Disco
             snapshot.RepositoryId,
             snapshot.Number
         );
-        var bot = await client.GetCurrentUserAsync(cancellationToken: cancellationToken);
-        await foreach (var message in client.GetMessagesAsync(channelId))
-            if (
-                message.Author.Id == bot.Id
-                && PullRequestMessageMarker.IsTrailing(message.Content, marker)
-            )
-            {
-                await client.ModifyMessageAsync(
-                    channelId,
-                    message.Id,
-                    value => value.WithContent(content).WithAllowedMentions(allowed),
-                    cancellationToken: cancellationToken
-                );
-                return new DiscordMessageReference(channelId, message.Id);
-            }
+        var message = await reconciler.FindAsync(
+            channelId,
+            marker,
+            snapshot.CreatedAt,
+            cancellationToken
+        );
+        if (message is not null)
+        {
+            await client.ModifyMessageAsync(
+                channelId,
+                message.Id,
+                value => value.WithContent(content).WithAllowedMentions(allowed),
+                cancellationToken: cancellationToken
+            );
+            return new DiscordMessageReference(channelId, message.Id);
+        }
         var sent = await client.SendMessageAsync(
             channelId,
             new MessageProperties().WithContent(content).WithAllowedMentions(allowed),
@@ -71,13 +75,16 @@ public sealed class DiscordPullRequestMessages(RestClient client, IOptions<Disco
             snapshot.Number,
             ordinal
         );
-        var bot = await client.GetCurrentUserAsync(cancellationToken: cancellationToken);
-        await foreach (var message in client.GetMessagesAsync(channelId))
-            if (
-                message.Author.Id == bot.Id
-                && PullRequestMessageMarker.IsTrailing(message.Content, marker)
+        if (
+            await reconciler.FindAsync(
+                channelId,
+                marker,
+                DateTimeOffset.UtcNow.AddDays(-7),
+                cancellationToken
             )
-                return;
+            is not null
+        )
+            return;
         var content =
             $"Rappel review : {snapshot.Repository} #{snapshot.Number} {snapshot.Url} {string.Join(" ", mentions.Select(id => $"<@{id}>"))} {marker}";
         await client.SendMessageAsync(

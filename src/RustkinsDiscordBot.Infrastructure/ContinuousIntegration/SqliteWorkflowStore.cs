@@ -311,6 +311,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
             row.Id,
             ToRun(row),
             row.Kind,
-            JsonSerializer.Deserialize<string[]>(row.FailedJobsJson) ?? []
+            JsonSerializer.Deserialize<string[]>(row.FailedJobsJson) ?? [],
+            row.CreatedAt
         );
 }

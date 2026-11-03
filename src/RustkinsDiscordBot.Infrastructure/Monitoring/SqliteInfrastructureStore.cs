@@ -285,7 +285,7 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
         );
 
     private static InfrastructureNotification ToNotification(InfrastructureNotificationRow row) =>
-        new(row.Id, row.Kind, row.Subject, row.Name, row.Url);
+        new(row.Id, row.Kind, row.Subject, row.Name, row.Url, row.CreatedAt);
 
     private static string RunnerSubject(string organization, long id) =>
         $"runner:{organization}:{id}";

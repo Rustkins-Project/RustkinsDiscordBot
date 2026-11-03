@@ -10,8 +10,11 @@ using RustkinsDiscordBot.Domain.Questions;
 
 namespace RustkinsDiscordBot.Api.Questions;
 
-public sealed class DiscordQuestionMessages(RestClient client, IOptions<DiscordOptions> options)
-    : IQuestionMessages
+public sealed class DiscordQuestionMessages(
+    RestClient client,
+    DiscordMessageReconciler reconciler,
+    IOptions<DiscordOptions> options
+) : IQuestionMessages
 {
     public async Task<QuestionMessageLocation> PublishAsync(
         TeamQuestion question,
@@ -20,18 +23,13 @@ public sealed class DiscordQuestionMessages(RestClient client, IOptions<DiscordO
     {
         var channelId = options.Value.Channels.AgentQuestions;
         var marker = QuestionMarker(question.Id);
-        var bot = await client.GetCurrentUserAsync(cancellationToken: cancellationToken);
-        ulong? messageId = null;
-        await foreach (var message in client.GetMessagesAsync(channelId))
-        {
-            if (
-                message.Author.Id != bot.Id
-                || !message.Content.EndsWith(marker, StringComparison.Ordinal)
-            )
-                continue;
-            messageId = message.Id;
-            break;
-        }
+        var existingMessage = await reconciler.FindAsync(
+            channelId,
+            marker,
+            question.CreatedAt,
+            cancellationToken
+        );
+        ulong? messageId = existingMessage?.Id;
         if (messageId is null)
         {
             var sent = await client.SendMessageAsync(
@@ -66,7 +64,7 @@ public sealed class DiscordQuestionMessages(RestClient client, IOptions<DiscordO
                 throw;
             thread = recovered;
         }
-        await PublishFullQuestionAsync(question, thread.Id, bot.Id, cancellationToken);
+        await PublishFullQuestionAsync(question, thread.Id, cancellationToken);
         return new QuestionMessageLocation(
             options.Value.GuildId,
             channelId,
@@ -78,21 +76,19 @@ public sealed class DiscordQuestionMessages(RestClient client, IOptions<DiscordO
     private async Task PublishFullQuestionAsync(
         TeamQuestion question,
         ulong threadId,
-        ulong botId,
         CancellationToken cancellationToken
     )
     {
         var parts = FormatThreadParts(question);
         if (parts.Count == 0)
             return;
-        var existing = new List<string>();
-        await foreach (var message in client.GetMessagesAsync(threadId))
-            if (message.Author.Id == botId)
-                existing.Add(message.Content);
         for (var index = 0; index < parts.Count; index++)
         {
             var marker = QuestionPartMarker(question.Id, index);
-            if (existing.Any(content => content.EndsWith(marker, StringComparison.Ordinal)))
+            if (
+                await reconciler.FindAsync(threadId, marker, question.CreatedAt, cancellationToken)
+                is not null
+            )
                 continue;
             await client.SendMessageAsync(
                 threadId,
@@ -126,13 +122,16 @@ public sealed class DiscordQuestionMessages(RestClient client, IOptions<DiscordO
             cancellationToken: cancellationToken
         );
         var marker = AnswerMarker(question.Id);
-        var bot = await client.GetCurrentUserAsync(cancellationToken: cancellationToken);
-        await foreach (var message in client.GetMessagesAsync(threadId))
-            if (
-                message.Author.Id == bot.Id
-                && message.Content.EndsWith(marker, StringComparison.Ordinal)
+        if (
+            await reconciler.FindAsync(
+                threadId,
+                marker,
+                question.Answer.ValidatedAt,
+                cancellationToken
             )
-                return;
+            is not null
+        )
+            return;
         await client.SendMessageAsync(
             threadId,
             new MessageProperties()

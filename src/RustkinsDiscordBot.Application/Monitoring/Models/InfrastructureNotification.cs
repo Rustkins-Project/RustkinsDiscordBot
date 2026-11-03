@@ -5,5 +5,6 @@ public sealed record InfrastructureNotification(
     string Kind,
     string Subject,
     string Name,
-    string Url
+    string Url,
+    DateTimeOffset CreatedAt = default
 );

@@ -8,8 +8,11 @@ using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
 
 namespace RustkinsDiscordBot.Api.ContinuousIntegration;
 
-public sealed class DiscordWorkflowMessages(RestClient client, IOptions<DiscordOptions> options)
-    : IWorkflowMessages
+public sealed class DiscordWorkflowMessages(
+    RestClient client,
+    DiscordMessageReconciler reconciler,
+    IOptions<DiscordOptions> options
+) : IWorkflowMessages
 {
     public async Task SendAsync(
         WorkflowNotification notification,
@@ -35,14 +38,13 @@ public sealed class DiscordWorkflowMessages(RestClient client, IOptions<DiscordO
     {
         var channelId = options.Value.Channels.CiAlerts;
         var marker = Marker(notification.Id);
-        var bot = await client.GetCurrentUserAsync(cancellationToken: cancellationToken);
-        await foreach (var message in client.GetMessagesAsync(channelId))
-            if (
-                message.Author.Id == bot.Id
-                && message.Content.EndsWith(marker, StringComparison.Ordinal)
-            )
-                return true;
-        return false;
+        return await reconciler.FindAsync(
+            channelId,
+            marker,
+            notification.CreatedAt,
+            cancellationToken
+        )
+            is not null;
     }
 
     public static string Format(WorkflowNotification notification)

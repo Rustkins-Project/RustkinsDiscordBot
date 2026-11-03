@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using NetCord.Gateway;
 using NetCord.Hosting.Gateway;
+using RustkinsDiscordBot.Api;
 using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Api.Questions;
 
@@ -26,6 +27,7 @@ public static class HostDiscordServiceCollectionExtensions
             .ValidateOnStart();
 
         services.AddHostedService<QuestionCommandRegistrar>();
+        services.AddSingleton<DiscordMessageReconciler>();
         services.AddGatewayHandler<AnswerInteractionHandler>();
         services.AddDiscordGateway(
             (options, services) =>
