@@ -61,7 +61,7 @@ public sealed class PullRequestCoordinator(
             return;
 
         var snapshot = await source.GetAsync(tracked.Key, cancellationToken);
-        if (snapshot.State != "open" || snapshot.RequestedReviewers.Count == 0)
+        if (snapshot.State != "open" || !HasRequestedReviews(snapshot))
         {
             await SynchronizeAsync(tracked.Key, cancellationToken);
             return;
@@ -77,7 +77,7 @@ public sealed class PullRequestCoordinator(
     )
     {
         var snapshot = await source.GetAsync(reminder.Key, cancellationToken);
-        if (snapshot.State == "open" && snapshot.RequestedReviewers.Count > 0)
+        if (snapshot.State == "open" && HasRequestedReviews(snapshot))
             await messages.RemindAsync(
                 snapshot,
                 reminder.Ordinal,
@@ -95,6 +95,9 @@ public sealed class PullRequestCoordinator(
             .Distinct()
             .ToArray();
 
+    private static bool HasRequestedReviews(PullRequestSnapshot snapshot) =>
+        snapshot.RequestedReviewers.Count > 0 || snapshot.RequestedTeams.Count > 0;
+
     public static string Format(PullRequestSnapshot pr, IReadOnlyList<ulong> mentions)
     {
         var body = pr.Description is null ? null : DiscordText.Sanitize(pr.Description, 401);
@@ -111,6 +114,9 @@ public sealed class PullRequestCoordinator(
             builder.AppendLine(body);
         builder.AppendLine(
             $"Reviewers demandés : {(pr.RequestedReviewers.Count == 0 ? "aucun" : string.Join(", ", pr.RequestedReviewers.Select(value => DiscordText.Sanitize(value, 100))))}"
+        );
+        builder.AppendLine(
+            $"Équipes demandées : {(pr.RequestedTeams.Count == 0 ? "aucune" : string.Join(", ", pr.RequestedTeams.Select(value => DiscordText.Sanitize(value, 100))))}"
         );
         builder.AppendLine(
             $"Checks : {pr.Checks} · Commentaires : {pr.CommentCount} · Événements de review : {pr.ReviewEventCount}"

@@ -14,6 +14,7 @@ public sealed record PullRequestSnapshot(
     string State,
     DateTimeOffset CreatedAt,
     IReadOnlyList<string> RequestedReviewers,
+    IReadOnlyList<string> RequestedTeams,
     int CommentCount,
     int ReviewEventCount,
     IReadOnlyList<string> Approvers,

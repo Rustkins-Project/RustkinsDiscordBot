@@ -1,8 +1,6 @@
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.PullRequests.Models;
 using RustkinsDiscordBot.Infrastructure.GitHub;
@@ -15,46 +13,44 @@ public sealed class GitHubPullRequestSourceTests
     [Fact]
     public async Task GetAsync_AggregatesChecksAcrossAllPages()
     {
-        var keyPath = Path.Combine(Path.GetTempPath(), $"rustkins-test-{Guid.NewGuid():N}.pem");
-        using var rsa = RSA.Create(2048);
-        await File.WriteAllTextAsync(keyPath, rsa.ExportRSAPrivateKeyPem());
-        try
+        using var handler = new GitHubHandler();
+        using var client = new HttpClient(handler)
         {
-            using var handler = new GitHubHandler();
-            using var client = new HttpClient(handler)
-            {
-                BaseAddress = new Uri("https://api.github.com/"),
-            };
-            var source = new GitHubPullRequestSource(
-                new GitHubApiClient(
-                    client,
-                    new GitHubInstallationTokenProvider(
-                        client,
-                        Options.Create(
-                            new GitHubOptions
-                            {
-                                AppId = 1,
-                                InstallationId = 2,
-                                PrivateKeyPath = keyPath,
-                            }
-                        )
-                    )
-                )
-            );
-            var snapshot = await source.GetAsync(
-                new PullRequestKey(42, "Rustkins/bot", 7),
-                default
-            );
-            Assert.Equal("failed", snapshot.Checks);
-            Assert.Contains("page=2", handler.Requests);
-        }
-        finally
-        {
-            File.Delete(keyPath);
-        }
+            BaseAddress = new Uri("https://api.github.com/"),
+        };
+        var source = Source(client);
+
+        var snapshot = await source.GetAsync(new PullRequestKey(42, "Rustkins/bot", 7), default);
+
+        Assert.Equal("failed", snapshot.Checks);
+        Assert.Equal(["backend"], snapshot.RequestedTeams);
+        Assert.Contains(handler.Requests, request => request.Contains("page=2"));
     }
 
-    private sealed class GitHubHandler : HttpMessageHandler
+    [Fact]
+    public async Task GetAsync_RejectsReviewHistoryBeyondSupportedLimit()
+    {
+        using var handler = new GitHubHandler(fullReviewHistory: true);
+        using var client = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://api.github.com/"),
+        };
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Source(client).GetAsync(new PullRequestKey(42, "Rustkins/bot", 7), default)
+        );
+
+        Assert.Contains("2000", exception.Message);
+        Assert.Contains(
+            handler.Requests,
+            request => request.Contains("per_page=1&page=2001", StringComparison.Ordinal)
+        );
+    }
+
+    private static GitHubPullRequestSource Source(HttpClient client) =>
+        new(new GitHubApiClient(client, new StaticTokenProvider()));
+
+    private sealed class GitHubHandler(bool fullReviewHistory = false) : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
 
@@ -64,25 +60,26 @@ public sealed class GitHubPullRequestSourceTests
         )
         {
             var path = request.RequestUri!.PathAndQuery;
+            Requests.Add(path);
             string json;
-            if (path.Contains("access_tokens", StringComparison.Ordinal))
-                json = JsonSerializer.Serialize(
-                    new
-                    {
-                        token = "test-installation-token",
-                        expires_at = DateTimeOffset.UtcNow.AddHours(1),
-                    }
-                );
-            else if (path.EndsWith("/pulls/7", StringComparison.Ordinal))
+            if (path.EndsWith("/pulls/7", StringComparison.Ordinal))
                 json = """
-                    {"base":{"repo":{"id":42},"ref":"main"},"head":{"sha":"abcd","ref":"feature"},"merged":false,"state":"open","draft":false,"requested_reviewers":[],"title":"Example","user":{"login":"alice"},"body":"Body","html_url":"https://github.com/Rustkins/bot/pull/7","created_at":"2026-11-01T00:00:00Z","comments":0,"review_comments":0}
+                    {"base":{"repo":{"id":42},"ref":"main"},"head":{"sha":"abcd","ref":"feature"},"merged":false,"state":"open","draft":false,"requested_reviewers":[],"requested_teams":[{"slug":"backend"}],"title":"Example","user":{"login":"alice"},"body":"Body","html_url":"https://github.com/Rustkins/bot/pull/7","created_at":"2026-11-01T00:00:00Z","comments":0,"review_comments":0}
                     """;
             else if (path.Contains("/reviews", StringComparison.Ordinal))
-                json = "[]";
+                json = fullReviewHistory
+                    ? JsonSerializer.Serialize(
+                        Enumerable
+                            .Range(
+                                0,
+                                path.Contains("per_page=1&", StringComparison.Ordinal) ? 1 : 100
+                            )
+                            .Select(index => new { id = index })
+                    )
+                    : "[]";
             else if (path.Contains("check-runs", StringComparison.Ordinal))
             {
                 var secondPage = path.Contains("page=2", StringComparison.Ordinal);
-                Requests.Add(secondPage ? "page=2" : "page=1");
                 var runs = secondPage
                     ? new[] { new { status = "completed", conclusion = "failure" } }
                     : Enumerable
@@ -100,5 +97,11 @@ public sealed class GitHubPullRequestSourceTests
                 }
             );
         }
+    }
+
+    private sealed class StaticTokenProvider : IGitHubInstallationTokenProvider
+    {
+        public Task<string> GetTokenAsync(CancellationToken cancellationToken) =>
+            Task.FromResult("test-installation-token");
     }
 }
