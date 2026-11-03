@@ -110,8 +110,8 @@ public sealed class QuestionWorkflow(
         CancellationToken cancellationToken
     )
     {
-        await messages.NotifyAnsweredAsync(question, cancellationToken);
-        await store.MarkAnswerNotifiedAsync(question.Id, cancellationToken);
+        var location = await messages.NotifyAnsweredAsync(question, cancellationToken);
+        await store.MarkAnswerNotifiedAsync(question.Id, location, cancellationToken);
     }
 
     private static void Validate(AskQuestion input)

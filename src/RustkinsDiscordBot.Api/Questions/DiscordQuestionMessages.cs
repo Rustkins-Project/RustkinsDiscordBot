@@ -100,27 +100,58 @@ public sealed class DiscordQuestionMessages(
         }
     }
 
-    public async Task NotifyAnsweredAsync(
+    public async Task<QuestionMessageLocation> NotifyAnsweredAsync(
         TeamQuestion question,
         CancellationToken cancellationToken
     )
     {
         if (
-            question.ChannelId is not ulong channelId
+            question.GuildId is not ulong guildId
+            || question.ChannelId is not ulong channelId
             || question.MessageId is not ulong messageId
             || question.ThreadId is not ulong threadId
             || question.Answer is null
         )
             throw new InvalidOperationException("Answered question has no Discord location.");
+        var current = new QuestionMessageLocation(guildId, channelId, messageId, threadId);
+        return await DiscordReferenceRepair.RecoverAsync(
+            () => UpdateAnsweredAsync(question, current, cancellationToken),
+            async () =>
+            {
+                var repaired = await PublishAsync(question, cancellationToken);
+                await EnsureAnswerNoticeAsync(question, repaired.ThreadId, cancellationToken);
+                return repaired;
+            }
+        );
+    }
+
+    private async Task<QuestionMessageLocation> UpdateAnsweredAsync(
+        TeamQuestion question,
+        QuestionMessageLocation location,
+        CancellationToken cancellationToken
+    )
+    {
         await client.ModifyMessageAsync(
-            channelId,
-            messageId,
+            location.ChannelId,
+            location.MessageId,
             message =>
                 message
                     .WithContent(Format(question))
                     .WithAllowedMentions(AllowedMentionsProperties.None),
             cancellationToken: cancellationToken
         );
+        await EnsureAnswerNoticeAsync(question, location.ThreadId, cancellationToken);
+        return location;
+    }
+
+    private async Task EnsureAnswerNoticeAsync(
+        TeamQuestion question,
+        ulong threadId,
+        CancellationToken cancellationToken
+    )
+    {
+        if (question.Answer is null)
+            throw new InvalidOperationException("Answered question has no answer.");
         var marker = AnswerMarker(question.Id);
         if (
             await reconciler.FindAsync(

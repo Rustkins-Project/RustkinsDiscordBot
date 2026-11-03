@@ -220,13 +220,21 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
         return result;
     }
 
-    public async Task MarkAnswerNotifiedAsync(Guid id, CancellationToken cancellationToken)
+    public async Task MarkAnswerNotifiedAsync(
+        Guid id,
+        QuestionMessageLocation location,
+        CancellationToken cancellationToken
+    )
     {
         var row =
             await db.AgentQuestions.FindAsync([id], cancellationToken)
             ?? throw new InvalidOperationException("Question missing.");
         row.AnswerNoticeState = "completed";
         row.AnswerNoticeError = null;
+        row.GuildId = checked((long)location.GuildId);
+        row.ChannelId = checked((long)location.ChannelId);
+        row.MessageId = checked((long)location.MessageId);
+        row.ThreadId = checked((long)location.ThreadId);
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.QuestionAnswerNotices,

@@ -25,15 +25,38 @@ public sealed class DiscordPullRequestMessages(
         var channelId = options.Value.Channels.PullRequests;
         var allowed = AllowedMentionsProperties.None.WithAllowedUsers(mentions);
         if (currentMessage is { } existing)
-        {
-            await client.ModifyMessageAsync(
-                existing.ChannelId,
-                existing.MessageId,
-                message => message.WithContent(content).WithAllowedMentions(allowed),
-                cancellationToken: cancellationToken
+            return await DiscordReferenceRepair.RecoverAsync(
+                async () =>
+                {
+                    await client.ModifyMessageAsync(
+                        existing.ChannelId,
+                        existing.MessageId,
+                        message => message.WithContent(content).WithAllowedMentions(allowed),
+                        cancellationToken: cancellationToken
+                    );
+                    return existing;
+                },
+                () =>
+                    CreateOrReconcileAsync(snapshot, channelId, content, allowed, cancellationToken)
             );
-            return existing;
-        }
+
+        return await CreateOrReconcileAsync(
+            snapshot,
+            channelId,
+            content,
+            allowed,
+            cancellationToken
+        );
+    }
+
+    private async Task<DiscordMessageReference> CreateOrReconcileAsync(
+        PullRequestSnapshot snapshot,
+        ulong channelId,
+        string content,
+        AllowedMentionsProperties allowed,
+        CancellationToken cancellationToken
+    )
+    {
         var marker = PullRequestMessageMarker.ForPullRequest(
             snapshot.RepositoryId,
             snapshot.Number

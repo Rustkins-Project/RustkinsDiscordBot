@@ -35,7 +35,11 @@ public interface IQuestionStore
         DateTimeOffset now,
         CancellationToken cancellationToken
     );
-    Task MarkAnswerNotifiedAsync(Guid id, CancellationToken cancellationToken);
+    Task MarkAnswerNotifiedAsync(
+        Guid id,
+        QuestionMessageLocation location,
+        CancellationToken cancellationToken
+    );
     Task<bool> FailAnswerNoticeAsync(
         Guid id,
         DateTimeOffset now,

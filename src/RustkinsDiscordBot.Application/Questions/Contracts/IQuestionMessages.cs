@@ -9,5 +9,8 @@ public interface IQuestionMessages
         TeamQuestion question,
         CancellationToken cancellationToken
     );
-    Task NotifyAnsweredAsync(TeamQuestion question, CancellationToken cancellationToken);
+    Task<QuestionMessageLocation> NotifyAnsweredAsync(
+        TeamQuestion question,
+        CancellationToken cancellationToken
+    );
 }
