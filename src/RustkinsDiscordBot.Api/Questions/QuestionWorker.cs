@@ -1,14 +1,18 @@
+using RustkinsDiscordBot.Api.Reliability;
 using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Application.Questions.Contracts;
 
 namespace RustkinsDiscordBot.Api.Questions;
 
-public sealed class QuestionWorker(IServiceScopeFactory scopes, ILogger<QuestionWorker> logger)
-    : BackgroundService
+public sealed class QuestionWorker(
+    IServiceScopeFactory scopes,
+    ILogger<QuestionWorker> logger,
+    TimeProvider timeProvider
+) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10), timeProvider);
         do
         {
             try
@@ -31,7 +35,7 @@ public sealed class QuestionWorker(IServiceScopeFactory scopes, ILogger<Question
         await using var scope = scopes.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IQuestionStore>();
         var workflow = scope.ServiceProvider.GetRequiredService<QuestionWorkflow>();
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         foreach (var question in await store.GetDuePublicationsAsync(now, cancellationToken))
         {
             try
@@ -40,6 +44,7 @@ public sealed class QuestionWorker(IServiceScopeFactory scopes, ILogger<Question
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(
                     exception,
                     "Question publication failed for {QuestionId}",
@@ -49,8 +54,10 @@ public sealed class QuestionWorker(IServiceScopeFactory scopes, ILogger<Question
                     await store.FailPublicationAsync(
                         question.Id,
                         now,
-                        exception.GetType().Name,
-                        cancellationToken
+                        failure.ErrorCode,
+                        cancellationToken,
+                        failure.Retryable,
+                        failure.RetryNotBefore
                     )
                 )
                     logger.LogError(
@@ -67,6 +74,7 @@ public sealed class QuestionWorker(IServiceScopeFactory scopes, ILogger<Question
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(
                     exception,
                     "Question answer notice failed for {QuestionId}",
@@ -76,8 +84,10 @@ public sealed class QuestionWorker(IServiceScopeFactory scopes, ILogger<Question
                     await store.FailAnswerNoticeAsync(
                         question.Id,
                         now,
-                        exception.GetType().Name,
-                        cancellationToken
+                        failure.ErrorCode,
+                        cancellationToken,
+                        failure.Retryable,
+                        failure.RetryNotBefore
                     )
                 )
                     logger.LogError(

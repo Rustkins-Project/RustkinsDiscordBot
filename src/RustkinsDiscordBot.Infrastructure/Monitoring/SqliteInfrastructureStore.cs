@@ -4,12 +4,16 @@ using RustkinsDiscordBot.Application.Monitoring.Contracts;
 using RustkinsDiscordBot.Application.Monitoring.Models;
 using RustkinsDiscordBot.Application.Operations;
 using RustkinsDiscordBot.Infrastructure.Operations;
+using RustkinsDiscordBot.Infrastructure.Persistence;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.Monitoring;
 
-public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructureStore
+public sealed class SqliteInfrastructureStore(BotDbContext db, TimeProvider? timeProvider = null)
+    : IInfrastructureStore
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     public async Task<
         IReadOnlyList<InfrastructureNotification>
     > GetUnconfirmedRunnerNotificationsAsync(
@@ -226,7 +230,7 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
         if (row is null || row.State is not ("pending" or "failed"))
             return;
         row.State = "completed";
-        row.SentAt = DateTimeOffset.UtcNow;
+        row.SentAt = _timeProvider.GetUtcNow();
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.InfrastructureNotifications,
@@ -240,15 +244,18 @@ public sealed class SqliteInfrastructureStore(BotDbContext db) : IInfrastructure
         Guid id,
         DateTimeOffset now,
         string errorCode,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     )
     {
         var row = await db.InfrastructureNotifications.FindAsync([id], cancellationToken);
         if (row is null || row.State != "pending")
             return false;
         row.Attempts++;
-        row.State = row.Attempts >= 5 ? "failed" : "pending";
-        row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
+        row.State = !retryable || row.Attempts >= 5 ? "failed" : "pending";
+        row.NextAttemptAt =
+            row.State == "pending" ? RetrySchedule.Next(now, row.Attempts, retryNotBefore) : now;
         row.LastError = errorCode[..Math.Min(errorCode.Length, 100)];
         await db.SaveChangesAsync(cancellationToken);
         return row.State == "failed";

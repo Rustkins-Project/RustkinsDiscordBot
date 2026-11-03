@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Api.Reliability;
 using RustkinsDiscordBot.Application.Monitoring;
 using RustkinsDiscordBot.Application.Monitoring.Contracts;
 using RustkinsDiscordBot.Infrastructure.GitHub;
@@ -10,13 +11,15 @@ public sealed class MonitoringWorker(
     IServiceScopeFactory scopes,
     IOptions<MonitoringOptions> monitoring,
     IOptions<GitHubOptions> github,
-    ILogger<MonitoringWorker> logger
+    ILogger<MonitoringWorker> logger,
+    TimeProvider timeProvider
 ) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(
-            TimeSpan.FromMinutes(monitoring.Value.RunnerPollMinutes)
+            TimeSpan.FromMinutes(monitoring.Value.RunnerPollMinutes),
+            timeProvider
         );
         try
         {
@@ -45,7 +48,7 @@ public sealed class MonitoringWorker(
         var source = scope.ServiceProvider.GetRequiredService<IGitHubMonitoringSource>();
         var coordinator = scope.ServiceProvider.GetRequiredService<MonitoringCoordinator>();
         var store = scope.ServiceProvider.GetRequiredService<IInfrastructureStore>();
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         foreach (var target in monitoring.Value.Runners)
             try
             {
@@ -63,11 +66,14 @@ public sealed class MonitoringWorker(
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(
                     exception,
-                    "Runner observation failed for {Organization}/{RunnerId}",
+                    "Runner observation failed for {Organization}/{RunnerId} ({ErrorCode}, retryable: {Retryable})",
                     target.Organization,
-                    target.Id
+                    target.Id,
+                    failure.ErrorCode,
+                    failure.Retryable
                 );
             }
         foreach (var repository in github.Value.AllowedRepositories)
@@ -85,10 +91,13 @@ public sealed class MonitoringWorker(
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(
                     exception,
-                    "Queued job observation failed for {Repository}",
-                    repository
+                    "Queued job observation failed for {Repository} ({ErrorCode}, retryable: {Retryable})",
+                    repository,
+                    failure.ErrorCode,
+                    failure.Retryable
                 );
             }
         foreach (var notification in await store.GetDueNotificationsAsync(now, cancellationToken))
@@ -98,6 +107,7 @@ public sealed class MonitoringWorker(
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(
                     exception,
                     "Infrastructure notification failed for {NotificationId}",
@@ -107,8 +117,10 @@ public sealed class MonitoringWorker(
                     await store.FailAsync(
                         notification.Id,
                         now,
-                        exception.GetType().Name,
-                        cancellationToken
+                        failure.ErrorCode,
+                        cancellationToken,
+                        failure.Retryable,
+                        failure.RetryNotBefore
                     )
                 )
                     logger.LogError(

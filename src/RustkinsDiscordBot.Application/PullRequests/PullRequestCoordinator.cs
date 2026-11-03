@@ -1,4 +1,5 @@
 using System.Text;
+using RustkinsDiscordBot.Application.Discord;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.PullRequests.Models;
 using RustkinsDiscordBot.Application.Team;
@@ -96,29 +97,31 @@ public sealed class PullRequestCoordinator(
 
     public static string Format(PullRequestSnapshot pr, IReadOnlyList<ulong> mentions)
     {
-        var body = pr.Description?.Replace("@", "@​", StringComparison.Ordinal);
-        if (body?.Length > 400)
-            body = body[..400] + "…";
-        var title = pr.Title.Replace("@", "@​", StringComparison.Ordinal);
+        var body = pr.Description is null ? null : DiscordText.Sanitize(pr.Description, 401);
+        var title = DiscordText.Sanitize(pr.Title, 200);
         var builder = new StringBuilder();
-        builder.AppendLine($"**{pr.Repository} #{pr.Number} — {title}**");
+        builder.AppendLine(
+            $"**{DiscordText.Sanitize(pr.Repository, 150)} #{pr.Number} — {title}**"
+        );
         builder.AppendLine($"{pr.Url}");
-        builder.AppendLine($"Auteur : {pr.Author} · {pr.Head} → {pr.Base} · {pr.State}");
+        builder.AppendLine(
+            $"Auteur : {DiscordText.Sanitize(pr.Author, 100)} · {DiscordText.Sanitize(pr.Head, 150)} → {DiscordText.Sanitize(pr.Base, 150)} · {DiscordText.Sanitize(pr.State, 30)}"
+        );
         if (!string.IsNullOrWhiteSpace(body))
             builder.AppendLine(body);
         builder.AppendLine(
-            $"Reviewers demandés : {(pr.RequestedReviewers.Count == 0 ? "aucun" : string.Join(", ", pr.RequestedReviewers))}"
+            $"Reviewers demandés : {(pr.RequestedReviewers.Count == 0 ? "aucun" : string.Join(", ", pr.RequestedReviewers.Select(value => DiscordText.Sanitize(value, 100))))}"
         );
         builder.AppendLine(
             $"Checks : {pr.Checks} · Commentaires : {pr.CommentCount} · Événements de review : {pr.ReviewEventCount}"
         );
         builder.AppendLine(
-            $"Approbations : {(pr.Approvers.Count == 0 ? "aucune" : string.Join(", ", pr.Approvers))} · Changements demandés : {(pr.ChangesRequestedBy.Count == 0 ? "aucun" : string.Join(", ", pr.ChangesRequestedBy))}"
+            $"Approbations : {(pr.Approvers.Count == 0 ? "aucune" : string.Join(", ", pr.Approvers.Select(value => DiscordText.Sanitize(value, 100))))} · Changements demandés : {(pr.ChangesRequestedBy.Count == 0 ? "aucun" : string.Join(", ", pr.ChangesRequestedBy.Select(value => DiscordText.Sanitize(value, 100))))}"
         );
         if (mentions.Count > 0)
             builder.AppendLine(string.Join(" ", mentions.Select(id => $"<@{id}>")));
         var marker = PullRequestMessageMarker.ForPullRequest(pr.RepositoryId, pr.Number);
         var visible = builder.ToString();
-        return visible[..Math.Min(visible.Length, 1900 - marker.Length)] + marker;
+        return DiscordText.Truncate(visible, 1900 - marker.Length) + marker;
     }
 }

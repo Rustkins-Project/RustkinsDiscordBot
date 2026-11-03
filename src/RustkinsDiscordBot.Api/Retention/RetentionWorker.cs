@@ -6,12 +6,13 @@ namespace RustkinsDiscordBot.Api.Retention;
 public sealed class RetentionWorker(
     IServiceScopeFactory scopes,
     IOptions<RetentionOptions> options,
-    ILogger<RetentionWorker> logger
+    ILogger<RetentionWorker> logger,
+    TimeProvider timeProvider
 ) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromDays(1));
+        using var timer = new PeriodicTimer(TimeSpan.FromDays(1), timeProvider);
         try
         {
             do
@@ -38,6 +39,6 @@ public sealed class RetentionWorker(
         await using var scope = scopes.CreateAsyncScope();
         await scope
             .ServiceProvider.GetRequiredService<SqliteRetentionStore>()
-            .PruneAsync(DateTimeOffset.UtcNow, options.Value, cancellationToken);
+            .PruneAsync(timeProvider.GetUtcNow(), options.Value, cancellationToken);
     }
 }

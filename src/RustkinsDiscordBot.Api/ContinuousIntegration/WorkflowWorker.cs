@@ -1,14 +1,18 @@
+using RustkinsDiscordBot.Api.Reliability;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 
 namespace RustkinsDiscordBot.Api.ContinuousIntegration;
 
-public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<WorkflowWorker> logger)
-    : BackgroundService
+public sealed class WorkflowWorker(
+    IServiceScopeFactory scopes,
+    ILogger<WorkflowWorker> logger,
+    TimeProvider timeProvider
+) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10), timeProvider);
         try
         {
             do
@@ -35,7 +39,7 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<Workflow
         await using var scope = scopes.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IWorkflowStore>();
         var coordinator = scope.ServiceProvider.GetRequiredService<WorkflowCoordinator>();
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         foreach (var delivery in await store.GetDueDeliveriesAsync(now, cancellationToken))
         {
             try
@@ -44,6 +48,7 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<Workflow
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(
                     exception,
                     "Workflow delivery failed for {DeliveryId}",
@@ -53,8 +58,10 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<Workflow
                     await store.FailDeliveryAsync(
                         delivery.Id,
                         now,
-                        exception.GetType().Name,
-                        cancellationToken
+                        failure.ErrorCode,
+                        cancellationToken,
+                        failure.Retryable,
+                        failure.RetryNotBefore
                     )
                 )
                     logger.LogError(
@@ -71,6 +78,7 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<Workflow
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(
                     exception,
                     "Workflow notification failed for {NotificationId}",
@@ -80,8 +88,10 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<Workflow
                     await store.FailNotificationAsync(
                         notification.Id,
                         now,
-                        exception.GetType().Name,
-                        cancellationToken
+                        failure.ErrorCode,
+                        cancellationToken,
+                        failure.Retryable,
+                        failure.RetryNotBefore
                     )
                 )
                     logger.LogError(

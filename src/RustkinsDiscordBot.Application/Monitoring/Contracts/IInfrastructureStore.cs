@@ -36,6 +36,8 @@ public interface IInfrastructureStore
         Guid id,
         DateTimeOffset now,
         string errorCode,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     );
 }

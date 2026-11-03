@@ -162,6 +162,69 @@ public sealed class DurableQueueOperationsTests
         Assert.Equal("failed", (await db.GitHubDeliveries.FindAsync(id))?.State);
     }
 
+    [Fact]
+    public async Task DeterministicFailureMovesDirectlyToDeadLetter()
+    {
+        using var database = new Database();
+        await database.MigrateAsync();
+        var id = Guid.NewGuid();
+        await using var db = database.Context();
+        db.GitHubDeliveries.Add(
+            new GitHubDeliveryRow
+            {
+                Id = id,
+                State = "pending",
+                NextAttemptAt = DateTimeOffset.UtcNow,
+            }
+        );
+        await db.SaveChangesAsync();
+        var store = new SqlitePullRequestStore(db);
+
+        Assert.True(
+            await store.FailAsync(
+                id,
+                DateTimeOffset.UtcNow,
+                "discord_http_403",
+                default,
+                retryable: false
+            )
+        );
+
+        var row = await db.GitHubDeliveries.FindAsync(id);
+        Assert.Equal("failed", row?.State);
+        Assert.Equal(1, row?.Attempts);
+        Assert.Equal("discord_http_403", row?.LastError);
+    }
+
+    [Fact]
+    public async Task TransientFailureHonorsRetryNotBefore()
+    {
+        using var database = new Database();
+        await database.MigrateAsync();
+        var id = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        var retryAt = now.AddMinutes(10);
+        await using var db = database.Context();
+        db.GitHubDeliveries.Add(
+            new GitHubDeliveryRow
+            {
+                Id = id,
+                State = "pending",
+                NextAttemptAt = now,
+            }
+        );
+        await db.SaveChangesAsync();
+        var store = new SqlitePullRequestStore(db);
+
+        Assert.False(
+            await store.FailAsync(id, now, "github_http_429", default, retryNotBefore: retryAt)
+        );
+
+        var row = await db.GitHubDeliveries.FindAsync(id);
+        Assert.Equal("pending", row?.State);
+        Assert.True(row?.NextAttemptAt >= retryAt);
+    }
+
     private static AgentQuestionRow Question(
         string publicationState,
         string answerNoticeState,

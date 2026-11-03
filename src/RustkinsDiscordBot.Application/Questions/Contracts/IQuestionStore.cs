@@ -24,7 +24,9 @@ public interface IQuestionStore
         Guid id,
         DateTimeOffset now,
         string error,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     );
     Task<bool> TryAnswerAsync(Guid id, ValidatedAnswer answer, CancellationToken cancellationToken);
     Task RecordRejectedValidationAsync(
@@ -44,6 +46,8 @@ public interface IQuestionStore
         Guid id,
         DateTimeOffset now,
         string error,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     );
 }

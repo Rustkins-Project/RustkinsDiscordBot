@@ -5,6 +5,7 @@ using RustkinsDiscordBot.Api.Configuration;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
+using RustkinsDiscordBot.Application.Discord;
 
 namespace RustkinsDiscordBot.Api.ContinuousIntegration;
 
@@ -60,7 +61,7 @@ public sealed class DiscordWorkflowMessages(
         builder.AppendLine(
             $"Run #{run.RunNumber}, tentative {run.Attempt} · SHA {Safe(run.HeadSha[..Math.Min(7, run.HeadSha.Length)], 7)}"
         );
-        builder.AppendLine($"Statut : {run.Conclusion}");
+        builder.AppendLine($"Statut : {Safe(run.Conclusion, 50)}");
         var marker = Marker(notification.Id);
         var footer = $"{run.Url}\n{marker}";
         if (notification.Kind == "failure" && notification.FailedJobs.Count > 0)
@@ -87,12 +88,7 @@ public sealed class DiscordWorkflowMessages(
         return text + footer;
     }
 
-    private static string Safe(string value, int maximum) =>
-        (value.Length > maximum ? value[..maximum] + "…" : value).Replace(
-            "@",
-            "@​",
-            StringComparison.Ordinal
-        );
+    private static string Safe(string value, int maximum) => DiscordText.Sanitize(value, maximum);
 
     private static string Marker(Guid id) => $"[rustkins-ci:{id:N}]";
 }

@@ -4,12 +4,16 @@ using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.PullRequests.Models;
 using RustkinsDiscordBot.Infrastructure.Operations;
+using RustkinsDiscordBot.Infrastructure.Persistence;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.PullRequests;
 
-public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
+public sealed class SqlitePullRequestStore(BotDbContext db, TimeProvider? timeProvider = null)
+    : IPullRequestStore
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     public async Task<bool> EnqueueAsync(
         Guid deliveryId,
         string eventName,
@@ -19,7 +23,7 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
     {
         if (await db.GitHubDeliveries.AnyAsync(row => row.Id == deliveryId, cancellationToken))
             return false;
-        var now = DateTimeOffset.UtcNow;
+        var now = _timeProvider.GetUtcNow();
         db.GitHubDeliveries.Add(
             new GitHubDeliveryRow
             {
@@ -97,7 +101,7 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         row.State = tracked.State;
         row.CreatedAt = tracked.CreatedAt;
         row.ClosedAt = tracked.State is "closed" or "merged"
-            ? row.ClosedAt ?? DateTimeOffset.UtcNow
+            ? row.ClosedAt ?? _timeProvider.GetUtcNow()
             : null;
         row.LastRemindedAt = tracked.LastRemindedAt;
         row.ReminderCount = tracked.ReminderCount;
@@ -113,7 +117,7 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.PullRequestDeliveries,
-            DateTimeOffset.UtcNow,
+            _timeProvider.GetUtcNow(),
             cancellationToken
         );
         await db.SaveChangesAsync(cancellationToken);
@@ -123,15 +127,18 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         Guid deliveryId,
         DateTimeOffset now,
         string error,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     )
     {
         var row = await db.GitHubDeliveries.FindAsync([deliveryId], cancellationToken);
         if (row is null || row.State != "pending")
             return false;
         row.Attempts++;
-        row.State = row.Attempts >= 5 ? "failed" : "pending";
-        row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
+        row.State = !retryable || row.Attempts >= 5 ? "failed" : "pending";
+        row.NextAttemptAt =
+            row.State == "pending" ? RetrySchedule.Next(now, row.Attempts, retryNotBefore) : now;
         row.LastError = error[..Math.Min(error.Length, 500)];
         await db.SaveChangesAsync(cancellationToken);
         return row.State == "failed";
@@ -223,7 +230,7 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         if (row is null)
             return;
         row.State = "completed";
-        row.SentAt = DateTimeOffset.UtcNow;
+        row.SentAt = _timeProvider.GetUtcNow();
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.PullRequestReminders,
@@ -236,7 +243,9 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
     public async Task<bool> FailReminderAsync(
         PendingReminder reminder,
         DateTimeOffset now,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     )
     {
         var row = await db.PullRequestReminders.FindAsync(
@@ -246,8 +255,9 @@ public sealed class SqlitePullRequestStore(BotDbContext db) : IPullRequestStore
         if (row is null || row.State != "pending")
             return false;
         row.Attempts++;
-        row.State = row.Attempts >= 5 ? "failed" : "pending";
-        row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
+        row.State = !retryable || row.Attempts >= 5 ? "failed" : "pending";
+        row.NextAttemptAt =
+            row.State == "pending" ? RetrySchedule.Next(now, row.Attempts, retryNotBefore) : now;
         await db.SaveChangesAsync(cancellationToken);
         return row.State == "failed";
     }

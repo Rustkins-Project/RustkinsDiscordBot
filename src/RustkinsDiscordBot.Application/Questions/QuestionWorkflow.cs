@@ -11,7 +11,8 @@ namespace RustkinsDiscordBot.Application.Questions;
 public sealed class QuestionWorkflow(
     IQuestionStore store,
     IQuestionMessages messages,
-    TeamDirectory team
+    TeamDirectory team,
+    TimeProvider timeProvider
 )
 {
     public async Task<TeamQuestion> AskAsync(
@@ -21,6 +22,7 @@ public sealed class QuestionWorkflow(
     )
     {
         Validate(input);
+        var now = timeProvider.GetUtcNow();
         var hash = Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(input)))
         );
@@ -34,7 +36,7 @@ public sealed class QuestionWorkflow(
             input.Context.Trim(),
             input.References,
             "pending",
-            DateTimeOffset.UtcNow,
+            now,
             null,
             null,
             null,
@@ -74,6 +76,7 @@ public sealed class QuestionWorkflow(
         CancellationToken cancellationToken
     )
     {
+        var now = timeProvider.GetUtcNow();
         if (!team.CanValidateAnswer(selection.ValidatedByDiscordId))
         {
             await store.RecordRejectedValidationAsync(selection, cancellationToken);
@@ -97,7 +100,7 @@ public sealed class QuestionWorkflow(
             selection.Content,
             selection.AnsweredByDiscordId,
             selection.ValidatedByDiscordId,
-            DateTimeOffset.UtcNow
+            now
         );
         var accepted = await store.TryAnswerAsync(question.Id, answer, cancellationToken);
         if (!accepted)
@@ -116,26 +119,55 @@ public sealed class QuestionWorkflow(
 
     private static void Validate(AskQuestion input)
     {
-        if (
-            input.IdempotencyKey == Guid.Empty
-            || string.IsNullOrWhiteSpace(input.Title)
-            || input.Title.Length > 150
-            || string.IsNullOrWhiteSpace(input.Question)
-            || input.Question.Length > 4000
-            || string.IsNullOrWhiteSpace(input.Context)
-            || input.Context.Length > 2000
-            || input.References is null
-            || input.References.Count > 10
-            || input.References.Any(reference =>
-                reference is null
-                || string.IsNullOrWhiteSpace(reference.Label)
-                || reference.Label.Length > 100
-                || reference.Url is null
-                || reference.Url.Length > 500
-                || !Uri.TryCreate(reference.Url, UriKind.Absolute, out var url)
-                || url.Scheme != Uri.UriSchemeHttps
-            )
-        )
-            throw new ArgumentException("Invalid question input.", nameof(input));
+        Dictionary<string, string[]> errors = [];
+        if (input.IdempotencyKey == Guid.Empty)
+            errors["idempotency_key"] = ["A non-empty idempotency key is required."];
+        AddTextError(errors, "title", input.Title, 150);
+        AddTextError(errors, "question", input.Question, 4000);
+        AddTextError(errors, "context", input.Context, 2000);
+        if (input.References is null)
+            errors["references"] = ["References are required."];
+        else if (input.References.Count > 10)
+            errors["references"] = ["At most 10 references are allowed."];
+        else
+        {
+            for (var index = 0; index < input.References.Count; index++)
+            {
+                var reference = input.References[index];
+                if (reference is null)
+                {
+                    errors[$"references[{index}]"] = ["A reference is required."];
+                    continue;
+                }
+                AddTextError(errors, $"references[{index}].label", reference.Label, 100);
+                if (
+                    string.IsNullOrWhiteSpace(reference.Url)
+                    || reference.Url.Length > 500
+                    || !Uri.TryCreate(reference.Url, UriKind.Absolute, out var url)
+                    || url.Scheme != Uri.UriSchemeHttps
+                )
+                    errors[$"references[{index}].url"] =
+                    [
+                        "An absolute HTTPS URL of at most 500 characters is required.",
+                    ];
+            }
+        }
+
+        if (errors.Count > 0)
+            throw new QuestionValidationException(errors);
+    }
+
+    private static void AddTextError(
+        IDictionary<string, string[]> errors,
+        string field,
+        string value,
+        int maximumLength
+    )
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > maximumLength)
+            errors[field] =
+            [
+                $"A non-empty value of at most {maximumLength} characters is required.",
+            ];
     }
 }

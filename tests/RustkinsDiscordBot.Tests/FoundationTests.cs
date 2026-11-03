@@ -377,6 +377,24 @@ public sealed class FoundationTests
             }
         );
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+        var invalidProblem = await invalid.Content.ReadFromJsonAsync<ProblemResponse>();
+        Assert.Equal("invalid_question", invalidProblem?.ErrorCode);
+        Assert.Contains("references[0].url", invalidProblem?.Errors?.Keys ?? Array.Empty<string>());
+        using var bindingInvalid = await client.PostAsJsonAsync(
+            "/internal/questions",
+            new
+            {
+                idempotency_key = "not-a-guid",
+                title = input.title,
+                question = input.question,
+                context = input.context,
+                references = input.references,
+            }
+        );
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, bindingInvalid.StatusCode);
+        var bindingProblem = await bindingInvalid.Content.ReadFromJsonAsync<ProblemResponse>();
+        Assert.Equal("invalid_question", bindingProblem?.ErrorCode);
+        Assert.NotEmpty(bindingProblem?.Errors ?? new Dictionary<string, string[]>());
         using var first = await client.PostAsJsonAsync("/internal/questions", input);
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
         var created = await first.Content.ReadFromJsonAsync<QuestionResponse>();
@@ -526,7 +544,10 @@ public sealed class FoundationTests
             ["Team:Users:2:GitHubLogin"] = "charlie",
         };
 
-    private sealed record ProblemResponse(string ErrorCode);
+    private sealed record ProblemResponse(
+        string ErrorCode,
+        IReadOnlyDictionary<string, string[]>? Errors = null
+    );
 
     private sealed class TestHost : IDisposable
     {

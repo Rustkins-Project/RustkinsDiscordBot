@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Api.Reliability;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 
@@ -8,12 +9,13 @@ namespace RustkinsDiscordBot.Api.PullRequests;
 public sealed class PullRequestWorker(
     IServiceScopeFactory scopes,
     IOptions<PullRequestOptions> options,
-    ILogger<PullRequestWorker> logger
+    ILogger<PullRequestWorker> logger,
+    TimeProvider timeProvider
 ) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30), timeProvider);
         do
         {
             try
@@ -36,7 +38,7 @@ public sealed class PullRequestWorker(
         await using var scope = scopes.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IPullRequestStore>();
         var coordinator = scope.ServiceProvider.GetRequiredService<PullRequestCoordinator>();
-        var now = DateTimeOffset.UtcNow;
+        var now = timeProvider.GetUtcNow();
         foreach (var pending in await store.GetDueAsync(now, cancellationToken))
         {
             try
@@ -46,13 +48,16 @@ public sealed class PullRequestWorker(
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(exception, "PR delivery {DeliveryId} failed", pending.DeliveryId);
                 if (
                     await store.FailAsync(
                         pending.DeliveryId,
                         now,
-                        exception.GetType().Name,
-                        cancellationToken
+                        failure.ErrorCode,
+                        cancellationToken,
+                        failure.Retryable,
+                        failure.RetryNotBefore
                     )
                 )
                     logger.LogError(
@@ -99,13 +104,22 @@ public sealed class PullRequestWorker(
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(
                     exception,
                     "PR reminder delivery failed for {Repository} #{Number}",
                     reminder.Key.Repository,
                     reminder.Key.Number
                 );
-                if (await store.FailReminderAsync(reminder, now, cancellationToken))
+                if (
+                    await store.FailReminderAsync(
+                        reminder,
+                        now,
+                        cancellationToken,
+                        failure.Retryable,
+                        failure.RetryNotBefore
+                    )
+                )
                     logger.LogError(
                         "PR reminder for {Repository} #{Number} moved to the dead-letter queue",
                         reminder.Key.Repository,

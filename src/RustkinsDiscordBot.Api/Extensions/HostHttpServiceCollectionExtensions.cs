@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using System.Text.Json;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Api.Configuration;
@@ -11,7 +13,39 @@ public static class HostHttpServiceCollectionExtensions
 {
     public static IServiceCollection AddRustkinsBotHttp(this IServiceCollection services)
     {
-        services.AddControllers();
+        services
+            .AddControllers()
+            .ConfigureApiBehaviorOptions(options =>
+            {
+                options.InvalidModelStateResponseFactory = context =>
+                {
+                    var errors = context
+                        .ModelState.Where(entry => entry.Value?.Errors.Count > 0)
+                        .ToDictionary(
+                            entry => ToJsonFieldName(entry.Key),
+                            entry =>
+                                entry
+                                    .Value!.Errors.Select(error =>
+                                        string.IsNullOrWhiteSpace(error.ErrorMessage)
+                                            ? "The value is invalid."
+                                            : error.ErrorMessage
+                                    )
+                                    .ToArray(),
+                            StringComparer.Ordinal
+                        );
+                    var problem = ApiProblem.Create(
+                        context.HttpContext,
+                        StatusCodes.Status422UnprocessableEntity,
+                        "Invalid request payload",
+                        "invalid_question",
+                        errors
+                    );
+                    return new ObjectResult(problem)
+                    {
+                        StatusCode = StatusCodes.Status422UnprocessableEntity,
+                    };
+                };
+            });
         services.AddOpenApi();
         services.AddProblemDetails();
         services.AddRateLimiter(options =>
@@ -54,5 +88,25 @@ public static class HostHttpServiceCollectionExtensions
         services.AddExceptionHandler<ApiExceptionHandler>();
 
         return services;
+    }
+
+    private static string ToJsonFieldName(string field)
+    {
+        if (string.IsNullOrEmpty(field) || field.StartsWith('$'))
+            return field;
+        var parts = field.Split('.');
+        for (var index = 0; index < parts.Length; index++)
+        {
+            var bracket = parts[index].IndexOf('[');
+            var property = bracket < 0 ? parts[index] : parts[index][..bracket];
+            var suffix = bracket < 0 ? string.Empty : parts[index][bracket..];
+            parts[index] =
+                (
+                    property == "IdempotencyKey"
+                        ? "idempotency_key"
+                        : JsonNamingPolicy.CamelCase.ConvertName(property)
+                ) + suffix;
+        }
+        return string.Join('.', parts);
     }
 }

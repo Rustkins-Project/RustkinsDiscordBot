@@ -13,6 +13,7 @@ public static class ApplicationServiceCollectionExtensions
 {
     public static IServiceCollection AddRustkinsBotApplication(this IServiceCollection services)
     {
+        services.AddSingleton(TimeProvider.System);
         services.AddOptions<TeamOptions>().BindConfiguration(TeamOptions.SectionName);
         services.AddSingleton(provider => new TeamDirectory(
             provider

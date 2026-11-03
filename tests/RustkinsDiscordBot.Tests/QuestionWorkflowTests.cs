@@ -13,6 +13,48 @@ namespace RustkinsDiscordBot.Tests;
 public sealed class QuestionWorkflowTests
 {
     [Fact]
+    public async Task Workflow_UsesInjectedTimeForCreatedAndValidatedInstants()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"rustkins-time-{Guid.NewGuid():N}.db");
+        var connection = $"Data Source={path}";
+        var expected = new DateTimeOffset(2026, 11, 3, 14, 30, 0, TimeSpan.Zero);
+        var timeProvider = new FixedTimeProvider(expected);
+        try
+        {
+            await using var db = CreateContext(connection);
+            await db.Database.MigrateAsync();
+            var store = new SqliteQuestionStore(db, timeProvider);
+            var workflow = new QuestionWorkflow(store, new FakeMessages(), Team(), timeProvider);
+
+            var question = await workflow.AskAsync(
+                "alice",
+                new AskQuestion(Guid.NewGuid(), "Choix", "Quelle option ?", "Contexte", []),
+                default
+            );
+            await store.MarkPublishedAsync(
+                question.Id,
+                new QuestionMessageLocation(456, 124, 900, 901),
+                default
+            );
+            Assert.True(
+                await workflow.AnswerAsync(
+                    new AnswerSelection(456, 901, 902, "Réponse", 200, 201),
+                    default
+                )
+            );
+
+            var answered = await workflow.GetAsync(question.Id, "alice", default);
+            Assert.Equal(expected, question.CreatedAt);
+            Assert.Equal(expected, answered?.Answer?.ValidatedAt);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task PendingPublicationAndAnswerNotice_ResumeAcrossContexts()
     {
         var path = Path.Combine(Path.GetTempPath(), $"rustkins-question-{Guid.NewGuid():N}.db");
@@ -25,7 +67,12 @@ public sealed class QuestionWorkflowTests
             Guid id;
             await using (var db = CreateContext(connection))
             {
-                var workflow = new QuestionWorkflow(new SqliteQuestionStore(db), messages, Team());
+                var workflow = new QuestionWorkflow(
+                    new SqliteQuestionStore(db),
+                    messages,
+                    Team(),
+                    TimeProvider.System
+                );
                 var question = await workflow.AskAsync(
                     "alice",
                     new AskQuestion(Guid.NewGuid(), "Choix", "Quelle option ?", "Contexte", []),
@@ -43,7 +90,7 @@ public sealed class QuestionWorkflowTests
                     )
                 );
                 Assert.Equal(id, pending.Id);
-                var workflow = new QuestionWorkflow(store, messages, Team());
+                var workflow = new QuestionWorkflow(store, messages, Team(), TimeProvider.System);
                 await workflow.PublishAsync(pending, default);
                 Assert.Empty(
                     await store.GetDuePublicationsAsync(
@@ -55,7 +102,7 @@ public sealed class QuestionWorkflowTests
             await using (var db = CreateContext(connection))
             {
                 var store = new SqliteQuestionStore(db);
-                var workflow = new QuestionWorkflow(store, messages, Team());
+                var workflow = new QuestionWorkflow(store, messages, Team(), TimeProvider.System);
                 var published = await workflow.GetAsync(id, "alice", default);
                 Assert.Equal("https://discord.com/channels/456/901", published?.ThreadUrl);
                 Assert.True(
@@ -75,7 +122,7 @@ public sealed class QuestionWorkflowTests
                     )
                 );
                 Assert.Equal(" Réponse\n", notice.Answer?.Content);
-                var workflow = new QuestionWorkflow(store, messages, Team());
+                var workflow = new QuestionWorkflow(store, messages, Team(), TimeProvider.System);
                 await workflow.NotifyAnsweredAsync(notice, default);
                 Assert.Empty(
                     await store.GetDueAnswerNoticesAsync(
@@ -129,5 +176,10 @@ public sealed class QuestionWorkflowTests
             Notices++;
             return Task.FromResult(new QuestionMessageLocation(456, 124, 910, 911));
         }
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 }

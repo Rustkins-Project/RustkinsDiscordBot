@@ -9,7 +9,8 @@ internal static class ApiProblem
         HttpContext context,
         int status,
         string title,
-        string errorCode
+        string errorCode,
+        IReadOnlyDictionary<string, string[]>? errors = null
     )
     {
         var problem = new ProblemDetails
@@ -20,6 +21,8 @@ internal static class ApiProblem
         };
         problem.Extensions["errorCode"] = errorCode;
         problem.Extensions["traceId"] = Activity.Current?.Id ?? context.TraceIdentifier;
+        if (errors is not null)
+            problem.Extensions["errors"] = errors;
         return problem;
     }
 }
