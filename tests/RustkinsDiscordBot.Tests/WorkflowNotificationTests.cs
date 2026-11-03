@@ -18,7 +18,7 @@ public sealed class WorkflowNotificationTests
         var notification = new WorkflowNotification(
             Guid.NewGuid(),
             Run(2, 1, "failure"),
-            "failure",
+            WorkflowNotificationKind.Failure,
             Enumerable
                 .Range(0, 40)
                 .Select(index => $"failed-job-{index}-" + new string('x', 100))
@@ -43,7 +43,7 @@ public sealed class WorkflowNotificationTests
         var failed = Run(2, 1, "failure");
         await database.ApplyAsync(failed, ["build", "test"]);
         var alert = Assert.Single(await database.PendingAsync());
-        Assert.Equal("failure", alert.Kind);
+        Assert.Equal(WorkflowNotificationKind.Failure, alert.Kind);
         Assert.Equal(["build", "test"], alert.FailedJobs);
         await database.CompleteAsync(alert.Id);
         await database.ApplyAsync(Run(3, 1, "failure"), ["lint"]);
@@ -51,7 +51,7 @@ public sealed class WorkflowNotificationTests
 
         await database.ApplyAsync(Run(4, 1, "success"));
         var recovery = Assert.Single(await database.PendingAsync());
-        Assert.Equal("recovery", recovery.Kind);
+        Assert.Equal(WorkflowNotificationKind.Recovery, recovery.Kind);
         await database.CompleteAsync(recovery.Id);
         await database.ApplyAsync(Run(2, 2, "failure"), ["old rerun"]);
         await database.ApplyAsync(Run(4, 1, "success"));
@@ -68,7 +68,10 @@ public sealed class WorkflowNotificationTests
         await database.MigrateAsync();
         await database.ApplyAsync(Run(1, 1, "failure"), ["build"]);
         await database.ApplyAsync(Run(2, 1, "cancelled"));
-        Assert.Equal("failure", Assert.Single(await database.PendingAsync()).Kind);
+        Assert.Equal(
+            WorkflowNotificationKind.Failure,
+            Assert.Single(await database.PendingAsync()).Kind
+        );
         await database.ApplyAsync(Run(3, 1, "success"));
         Assert.Empty(await database.PendingAsync());
         await using var db = database.Context();
@@ -136,7 +139,7 @@ public sealed class WorkflowNotificationTests
             );
         }
         var recovery = Assert.Single(await database.PendingAsync());
-        Assert.Equal("recovery", recovery.Kind);
+        Assert.Equal(WorkflowNotificationKind.Recovery, recovery.Kind);
         messages.MarkSent(recovery.Id);
 
         await using (var db = database.Context())
@@ -149,7 +152,7 @@ public sealed class WorkflowNotificationTests
             await coordinator.ProcessDeliveryAsync(new PendingWorkflowDelivery(id, again), default);
         }
         var nextFailure = Assert.Single(await database.PendingAsync());
-        Assert.Equal("failure", nextFailure.Kind);
+        Assert.Equal(WorkflowNotificationKind.Failure, nextFailure.Kind);
         await using var check = database.Context();
         Assert.Equal(2, await check.CiNotifications.CountAsync(row => row.State == "completed"));
     }

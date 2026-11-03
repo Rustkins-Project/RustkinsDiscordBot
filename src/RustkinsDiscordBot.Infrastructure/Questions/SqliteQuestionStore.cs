@@ -86,7 +86,10 @@ public sealed class SqliteQuestionStore(BotDbContext db, TimeProvider? timeProvi
     {
         var rows = await db
             .AgentQuestions.AsNoTracking()
-            .Where(row => row.PublicationState == "pending" && row.NextPublicationAttemptAt <= now)
+            .Where(row =>
+                row.PublicationState == QuestionPublicationStatus.Pending.ToValue()
+                && row.NextPublicationAttemptAt <= now
+            )
             .OrderBy(row => row.NextPublicationAttemptAt)
             .Take(20)
             .ToArrayAsync(cancellationToken);
@@ -109,7 +112,7 @@ public sealed class SqliteQuestionStore(BotDbContext db, TimeProvider? timeProvi
         row.ChannelId = checked((long)location.ChannelId);
         row.MessageId = checked((long)location.MessageId);
         row.ThreadId = checked((long)location.ThreadId);
-        row.PublicationState = "published";
+        row.PublicationState = QuestionPublicationStatus.Published.ToValue();
         row.PublicationError = null;
         await DurableQueueCheckpoint.RecordAsync(
             db,
@@ -133,14 +136,18 @@ public sealed class SqliteQuestionStore(BotDbContext db, TimeProvider? timeProvi
             await db.AgentQuestions.FindAsync([id], cancellationToken)
             ?? throw new InvalidOperationException("Question missing.");
         row.PublicationAttempts++;
-        row.PublicationState = !retryable || row.PublicationAttempts >= 5 ? "failed" : "pending";
+        row.PublicationState = (
+            !retryable || row.PublicationAttempts >= 5
+                ? QuestionPublicationStatus.Failed
+                : QuestionPublicationStatus.Pending
+        ).ToValue();
         row.NextPublicationAttemptAt =
-            row.PublicationState == "pending"
+            row.PublicationState == QuestionPublicationStatus.Pending.ToValue()
                 ? RetrySchedule.Next(now, row.PublicationAttempts, retryNotBefore)
                 : now;
         row.PublicationError = Truncate(error);
         await db.SaveChangesAsync(cancellationToken);
-        return row.PublicationState == "failed";
+        return row.PublicationState == QuestionPublicationStatus.Failed.ToValue();
     }
 
     public async Task<bool> TryAnswerAsync(
@@ -152,13 +159,18 @@ public sealed class SqliteQuestionStore(BotDbContext db, TimeProvider? timeProvi
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var changed = await db
             .AgentQuestions.Where(row =>
-                row.Id == id && row.Status == "pending" && row.ThreadId != null
+                row.Id == id
+                && row.Status == QuestionStatus.Pending.ToValue()
+                && row.ThreadId != null
             )
             .ExecuteUpdateAsync(
                 setters =>
                     setters
-                        .SetProperty(row => row.Status, "answered")
-                        .SetProperty(row => row.AnswerNoticeState, "pending")
+                        .SetProperty(row => row.Status, QuestionStatus.Answered.ToValue())
+                        .SetProperty(
+                            row => row.AnswerNoticeState,
+                            QuestionAnswerNoticeState.Pending.ToValue()
+                        )
                         .SetProperty(row => row.NextAnswerNoticeAttemptAt, answer.ValidatedAt),
                 cancellationToken
             );
@@ -218,7 +230,8 @@ public sealed class SqliteQuestionStore(BotDbContext db, TimeProvider? timeProvi
         var rows = await db
             .AgentQuestions.AsNoTracking()
             .Where(row =>
-                row.AnswerNoticeState == "pending" && row.NextAnswerNoticeAttemptAt <= now
+                row.AnswerNoticeState == QuestionAnswerNoticeState.Pending.ToValue()
+                && row.NextAnswerNoticeAttemptAt <= now
             )
             .OrderBy(row => row.NextAnswerNoticeAttemptAt)
             .Take(20)
@@ -238,7 +251,7 @@ public sealed class SqliteQuestionStore(BotDbContext db, TimeProvider? timeProvi
         var row =
             await db.AgentQuestions.FindAsync([id], cancellationToken)
             ?? throw new InvalidOperationException("Question missing.");
-        row.AnswerNoticeState = "completed";
+        row.AnswerNoticeState = QuestionAnswerNoticeState.Completed.ToValue();
         row.AnswerNoticeError = null;
         row.GuildId = checked((long)location.GuildId);
         row.ChannelId = checked((long)location.ChannelId);
@@ -266,14 +279,18 @@ public sealed class SqliteQuestionStore(BotDbContext db, TimeProvider? timeProvi
             await db.AgentQuestions.FindAsync([id], cancellationToken)
             ?? throw new InvalidOperationException("Question missing.");
         row.AnswerNoticeAttempts++;
-        row.AnswerNoticeState = !retryable || row.AnswerNoticeAttempts >= 5 ? "failed" : "pending";
+        row.AnswerNoticeState = (
+            !retryable || row.AnswerNoticeAttempts >= 5
+                ? QuestionAnswerNoticeState.Failed
+                : QuestionAnswerNoticeState.Pending
+        ).ToValue();
         row.NextAnswerNoticeAttemptAt =
-            row.AnswerNoticeState == "pending"
+            row.AnswerNoticeState == QuestionAnswerNoticeState.Pending.ToValue()
                 ? RetrySchedule.Next(now, row.AnswerNoticeAttempts, retryNotBefore)
                 : now;
         row.AnswerNoticeError = Truncate(error);
         await db.SaveChangesAsync(cancellationToken);
-        return row.AnswerNoticeState == "failed";
+        return row.AnswerNoticeState == QuestionAnswerNoticeState.Failed.ToValue();
     }
 
     private async Task<TeamQuestion?> FindByKeyAsync(
@@ -308,7 +325,7 @@ public sealed class SqliteQuestionStore(BotDbContext db, TimeProvider? timeProvi
             row.Question,
             row.Context,
             JsonSerializer.Deserialize<QuestionReference[]>(row.ReferencesJson) ?? [],
-            row.Status,
+            QuestionStatusValues.Parse(row.Status),
             row.CreatedAt,
             row.GuildId is long guild ? checked((ulong)guild) : null,
             row.ChannelId is long channel ? checked((ulong)channel) : null,
@@ -323,7 +340,7 @@ public sealed class SqliteQuestionStore(BotDbContext db, TimeProvider? timeProvi
                     checked((ulong)answer.ValidatedByDiscordId),
                     answer.ValidatedAt
                 ),
-            row.PublicationState
+            QuestionPublicationStatusValues.Parse(row.PublicationState)
         );
     }
 

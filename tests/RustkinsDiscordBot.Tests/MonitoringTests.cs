@@ -23,14 +23,14 @@ public sealed class MonitoringTests
         Assert.Empty(await database.PendingAsync(Start));
         await database.ObserveRunnerAsync(runner, Start.AddMinutes(5));
         var offline = Assert.Single(await database.PendingAsync(Start.AddMinutes(5)));
-        Assert.Equal("runner-offline", offline.Kind);
+        Assert.Equal(InfrastructureNotificationKind.RunnerOffline, offline.Kind);
         Assert.Contains("build-1", DiscordInfrastructureMessages.Format(offline));
         await database.CompleteAsync(offline.Id);
         await database.ObserveRunnerAsync(runner, Start.AddMinutes(10));
         Assert.Empty(await database.PendingAsync(Start.AddMinutes(10)));
         await database.ObserveRunnerAsync(runner with { Online = true }, Start.AddMinutes(15));
         var online = Assert.Single(await database.PendingAsync(Start.AddMinutes(15)));
-        Assert.Equal("runner-online", online.Kind);
+        Assert.Equal(InfrastructureNotificationKind.RunnerOnline, online.Kind);
         await database.CompleteAsync(online.Id);
         await database.ObserveRunnerAsync(runner with { Online = true }, Start.AddMinutes(20));
         Assert.Empty(await database.PendingAsync(Start.AddMinutes(20)));
@@ -74,7 +74,7 @@ public sealed class MonitoringTests
 
         await database.ObserveRunnerAsync(runner, Start.AddMinutes(20));
         Assert.Equal(
-            "runner-offline",
+            InfrastructureNotificationKind.RunnerOffline,
             Assert.Single(await database.PendingAsync(Start.AddMinutes(20))).Kind
         );
     }
@@ -95,7 +95,7 @@ public sealed class MonitoringTests
         Assert.Empty(await database.PendingAsync(Start.AddMinutes(19)));
         await database.ObserveJobsAsync([job], Start.AddMinutes(20));
         var alert = Assert.Single(await database.PendingAsync(Start.AddMinutes(20)));
-        Assert.Equal("job-queued", alert.Kind);
+        Assert.Equal(InfrastructureNotificationKind.JobQueued, alert.Kind);
         Assert.Contains(job.Name, DiscordInfrastructureMessages.Format(alert));
         Assert.Contains(job.Url, DiscordInfrastructureMessages.Format(alert));
         await database.CompleteAsync(alert.Id);
@@ -103,7 +103,7 @@ public sealed class MonitoringTests
         Assert.Empty(await database.PendingAsync(Start.AddMinutes(25)));
         await database.ObserveJobsAsync([], Start.AddMinutes(30), true);
         Assert.Equal(
-            "job-resolved",
+            InfrastructureNotificationKind.JobResolved,
             Assert.Single(await database.PendingAsync(Start.AddMinutes(30))).Kind
         );
     }
@@ -126,7 +126,7 @@ public sealed class MonitoringTests
         await database.ObserveJobsAsync([job], Start.AddMinutes(30));
         await database.ObserveJobsAsync([job], Start.AddMinutes(50));
         Assert.Equal(
-            "job-queued",
+            InfrastructureNotificationKind.JobQueued,
             Assert.Single(await database.PendingAsync(Start.AddMinutes(50))).Kind
         );
     }
@@ -179,7 +179,7 @@ public sealed class MonitoringTests
             default
         );
         Assert.Equal(
-            "runner-online",
+            InfrastructureNotificationKind.RunnerOnline,
             Assert.Single(await database.PendingAsync(Start.AddMinutes(10))).Kind
         );
     }
@@ -212,7 +212,7 @@ public sealed class MonitoringTests
             default
         );
         Assert.Equal(
-            "job-resolved",
+            InfrastructureNotificationKind.JobResolved,
             Assert.Single(await database.PendingAsync(Start.AddMinutes(25))).Kind
         );
     }

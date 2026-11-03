@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.Operations;
+using RustkinsDiscordBot.Domain.Questions;
+using RustkinsDiscordBot.Infrastructure.Persistence;
 
 namespace RustkinsDiscordBot.Infrastructure.Operations;
 
@@ -16,57 +18,84 @@ public sealed class SqliteDurableQueueOperations(BotDbContext db) : IDurableQueu
         [
             await StatusAsync(
                 DurableQueueNames.PullRequestDeliveries,
-                db.GitHubDeliveries.Where(row => row.State == "pending")
+                db.GitHubDeliveries.Where(row => row.State == DurableQueueState.Pending.ToValue())
                     .Select(row => row.NextAttemptAt),
-                db.GitHubDeliveries.Where(row => row.State == "failed").Select(_ => 1),
+                db.GitHubDeliveries.Where(row => row.State == DurableQueueState.Failed.ToValue())
+                    .Select(_ => 1),
                 checkpoints,
                 cancellationToken
             ),
             await StatusAsync(
                 DurableQueueNames.PullRequestReminders,
-                db.PullRequestReminders.Where(row => row.State == "pending")
+                db.PullRequestReminders.Where(row =>
+                        row.State == DurableQueueState.Pending.ToValue()
+                    )
                     .Select(row => row.NextAttemptAt),
-                db.PullRequestReminders.Where(row => row.State == "failed").Select(_ => 1),
+                db.PullRequestReminders.Where(row =>
+                        row.State == DurableQueueState.Failed.ToValue()
+                    )
+                    .Select(_ => 1),
                 checkpoints,
                 cancellationToken
             ),
             await StatusAsync(
                 DurableQueueNames.QuestionPublications,
-                db.AgentQuestions.Where(row => row.PublicationState == "pending")
+                db.AgentQuestions.Where(row =>
+                        row.PublicationState == QuestionPublicationStatus.Pending.ToValue()
+                    )
                     .Select(row => row.NextPublicationAttemptAt),
-                db.AgentQuestions.Where(row => row.PublicationState == "failed").Select(_ => 1),
+                db.AgentQuestions.Where(row =>
+                        row.PublicationState == QuestionPublicationStatus.Failed.ToValue()
+                    )
+                    .Select(_ => 1),
                 checkpoints,
                 cancellationToken
             ),
             await StatusAsync(
                 DurableQueueNames.QuestionAnswerNotices,
-                db.AgentQuestions.Where(row => row.AnswerNoticeState == "pending")
+                db.AgentQuestions.Where(row =>
+                        row.AnswerNoticeState == QuestionAnswerNoticeState.Pending.ToValue()
+                    )
                     .Select(row => row.NextAnswerNoticeAttemptAt),
-                db.AgentQuestions.Where(row => row.AnswerNoticeState == "failed").Select(_ => 1),
+                db.AgentQuestions.Where(row =>
+                        row.AnswerNoticeState == QuestionAnswerNoticeState.Failed.ToValue()
+                    )
+                    .Select(_ => 1),
                 checkpoints,
                 cancellationToken
             ),
             await StatusAsync(
                 DurableQueueNames.WorkflowDeliveries,
-                db.CiWorkflowDeliveries.Where(row => row.State == "pending")
+                db.CiWorkflowDeliveries.Where(row =>
+                        row.State == DurableQueueState.Pending.ToValue()
+                    )
                     .Select(row => row.NextAttemptAt),
-                db.CiWorkflowDeliveries.Where(row => row.State == "failed").Select(_ => 1),
+                db.CiWorkflowDeliveries.Where(row =>
+                        row.State == DurableQueueState.Failed.ToValue()
+                    )
+                    .Select(_ => 1),
                 checkpoints,
                 cancellationToken
             ),
             await StatusAsync(
                 DurableQueueNames.WorkflowNotifications,
-                db.CiNotifications.Where(row => row.State == "pending")
+                db.CiNotifications.Where(row => row.State == DurableQueueState.Pending.ToValue())
                     .Select(row => row.NextAttemptAt),
-                db.CiNotifications.Where(row => row.State == "failed").Select(_ => 1),
+                db.CiNotifications.Where(row => row.State == DurableQueueState.Failed.ToValue())
+                    .Select(_ => 1),
                 checkpoints,
                 cancellationToken
             ),
             await StatusAsync(
                 DurableQueueNames.InfrastructureNotifications,
-                db.InfrastructureNotifications.Where(row => row.State == "pending")
+                db.InfrastructureNotifications.Where(row =>
+                        row.State == DurableQueueState.Pending.ToValue()
+                    )
                     .Select(row => row.NextAttemptAt),
-                db.InfrastructureNotifications.Where(row => row.State == "failed").Select(_ => 1),
+                db.InfrastructureNotifications.Where(row =>
+                        row.State == DurableQueueState.Failed.ToValue()
+                    )
+                    .Select(_ => 1),
                 checkpoints,
                 cancellationToken
             ),
@@ -81,76 +110,88 @@ public sealed class SqliteDurableQueueOperations(BotDbContext db) : IDurableQueu
         queue switch
         {
             DurableQueueNames.PullRequestDeliveries => db
-                .GitHubDeliveries.Where(row => row.State == "failed")
+                .GitHubDeliveries.Where(row => row.State == DurableQueueState.Failed.ToValue())
                 .ExecuteUpdateAsync(
                     setters =>
                         setters
-                            .SetProperty(row => row.State, "pending")
+                            .SetProperty(row => row.State, DurableQueueState.Pending.ToValue())
                             .SetProperty(row => row.Attempts, 0)
                             .SetProperty(row => row.NextAttemptAt, now)
                             .SetProperty(row => row.LastError, (string?)null),
                     cancellationToken
                 ),
             DurableQueueNames.PullRequestReminders => db
-                .PullRequestReminders.Where(row => row.State == "failed")
+                .PullRequestReminders.Where(row => row.State == DurableQueueState.Failed.ToValue())
                 .ExecuteUpdateAsync(
                     setters =>
                         setters
-                            .SetProperty(row => row.State, "pending")
+                            .SetProperty(row => row.State, DurableQueueState.Pending.ToValue())
                             .SetProperty(row => row.Attempts, 0)
                             .SetProperty(row => row.NextAttemptAt, now),
                     cancellationToken
                 ),
             DurableQueueNames.QuestionPublications => db
-                .AgentQuestions.Where(row => row.PublicationState == "failed")
+                .AgentQuestions.Where(row =>
+                    row.PublicationState == QuestionPublicationStatus.Failed.ToValue()
+                )
                 .ExecuteUpdateAsync(
                     setters =>
                         setters
-                            .SetProperty(row => row.PublicationState, "pending")
+                            .SetProperty(
+                                row => row.PublicationState,
+                                QuestionPublicationStatus.Pending.ToValue()
+                            )
                             .SetProperty(row => row.PublicationAttempts, 0)
                             .SetProperty(row => row.NextPublicationAttemptAt, now)
                             .SetProperty(row => row.PublicationError, (string?)null),
                     cancellationToken
                 ),
             DurableQueueNames.QuestionAnswerNotices => db
-                .AgentQuestions.Where(row => row.AnswerNoticeState == "failed")
+                .AgentQuestions.Where(row =>
+                    row.AnswerNoticeState == QuestionAnswerNoticeState.Failed.ToValue()
+                )
                 .ExecuteUpdateAsync(
                     setters =>
                         setters
-                            .SetProperty(row => row.AnswerNoticeState, "pending")
+                            .SetProperty(
+                                row => row.AnswerNoticeState,
+                                QuestionAnswerNoticeState.Pending.ToValue()
+                            )
                             .SetProperty(row => row.AnswerNoticeAttempts, 0)
                             .SetProperty(row => row.NextAnswerNoticeAttemptAt, now)
                             .SetProperty(row => row.AnswerNoticeError, (string?)null),
                     cancellationToken
                 ),
             DurableQueueNames.WorkflowDeliveries => db
-                .CiWorkflowDeliveries.Where(row => row.State == "failed")
+                .CiWorkflowDeliveries.Where(row => row.State == DurableQueueState.Failed.ToValue())
                 .ExecuteUpdateAsync(
                     setters =>
                         setters
-                            .SetProperty(row => row.State, "pending")
+                            .SetProperty(row => row.State, DurableQueueState.Pending.ToValue())
                             .SetProperty(row => row.Attempts, 0)
                             .SetProperty(row => row.NextAttemptAt, now)
                             .SetProperty(row => row.LastError, (string?)null),
                     cancellationToken
                 ),
             DurableQueueNames.WorkflowNotifications => db
-                .CiNotifications.Where(row => row.State == "failed")
+                .CiNotifications.Where(row => row.State == DurableQueueState.Failed.ToValue())
                 .ExecuteUpdateAsync(
                     setters =>
                         setters
-                            .SetProperty(row => row.State, "pending")
+                            .SetProperty(row => row.State, DurableQueueState.Pending.ToValue())
                             .SetProperty(row => row.Attempts, 0)
                             .SetProperty(row => row.NextAttemptAt, now)
                             .SetProperty(row => row.LastError, (string?)null),
                     cancellationToken
                 ),
             DurableQueueNames.InfrastructureNotifications => db
-                .InfrastructureNotifications.Where(row => row.State == "failed")
+                .InfrastructureNotifications.Where(row =>
+                    row.State == DurableQueueState.Failed.ToValue()
+                )
                 .ExecuteUpdateAsync(
                     setters =>
                         setters
-                            .SetProperty(row => row.State, "pending")
+                            .SetProperty(row => row.State, DurableQueueState.Pending.ToValue())
                             .SetProperty(row => row.Attempts, 0)
                             .SetProperty(row => row.NextAttemptAt, now)
                             .SetProperty(row => row.LastError, (string?)null),

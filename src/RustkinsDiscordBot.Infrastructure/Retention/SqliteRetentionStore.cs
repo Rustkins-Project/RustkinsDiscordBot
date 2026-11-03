@@ -1,4 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using RustkinsDiscordBot.Application.Monitoring.Models;
+using RustkinsDiscordBot.Domain.Questions;
+using RustkinsDiscordBot.Infrastructure.Persistence;
 
 namespace RustkinsDiscordBot.Infrastructure.Retention;
 
@@ -18,7 +21,7 @@ public sealed class SqliteRetentionStore(BotDbContext db)
             .ToListAsync(cancellationToken);
         var pendingPrDeliveries = await db
             .GitHubDeliveries.AsNoTracking()
-            .Where(row => row.State == "pending")
+            .Where(row => row.State == DurableQueueState.Pending.ToValue())
             .Select(row => new { row.RepositoryId, row.Number })
             .ToListAsync(cancellationToken);
         var pendingPrKeys = pendingPrDeliveries
@@ -47,11 +50,11 @@ public sealed class SqliteRetentionStore(BotDbContext db)
 
         var deliveryCutoff = now.AddDays(-options.WebhookDeliveryDays);
         var prDeliveries = await db
-            .GitHubDeliveries.Where(row => row.State != "pending")
+            .GitHubDeliveries.Where(row => row.State != DurableQueueState.Pending.ToValue())
             .ToListAsync(cancellationToken);
         db.GitHubDeliveries.RemoveRange(prDeliveries.Where(row => row.ReceivedAt < deliveryCutoff));
         var workflowDeliveries = await db
-            .CiWorkflowDeliveries.Where(row => row.State != "pending")
+            .CiWorkflowDeliveries.Where(row => row.State != DurableQueueState.Pending.ToValue())
             .ToListAsync(cancellationToken);
         db.CiWorkflowDeliveries.RemoveRange(
             workflowDeliveries.Where(row => row.ReceivedAt < deliveryCutoff)
@@ -59,7 +62,10 @@ public sealed class SqliteRetentionStore(BotDbContext db)
 
         var historyCutoff = now.AddDays(-options.NotificationHistoryDays);
         var ciNotifications = await db
-            .CiNotifications.Where(row => row.State == "completed" || row.State == "cancelled")
+            .CiNotifications.Where(row =>
+                row.State == DurableQueueState.Completed.ToValue()
+                || row.State == DurableQueueState.Cancelled.ToValue()
+            )
             .ToListAsync(cancellationToken);
         db.CiNotifications.RemoveRange(ciNotifications.Where(row => row.CreatedAt < historyCutoff));
         var activeRunnerSubjects = (
@@ -80,18 +86,19 @@ public sealed class SqliteRetentionStore(BotDbContext db)
             .ToHashSet();
         var infraNotifications = await db
             .InfrastructureNotifications.Where(row =>
-                row.State == "completed" || row.State == "cancelled"
+                row.State == DurableQueueState.Completed.ToValue()
+                || row.State == DurableQueueState.Cancelled.ToValue()
             )
             .ToListAsync(cancellationToken);
         db.InfrastructureNotifications.RemoveRange(
             infraNotifications.Where(row =>
                 row.CreatedAt < historyCutoff
                 && !(
-                    row.Kind == "runner-offline"
+                    row.Kind == InfrastructureNotificationKind.RunnerOffline.ToValue()
                     && activeRunnerSubjects.Contains((row.Subject, row.Episode))
                 )
                 && !(
-                    row.Kind == "job-queued"
+                    row.Kind == InfrastructureNotificationKind.JobQueued.ToValue()
                     && activeJobSubjects.Contains((row.Subject, row.Episode))
                 )
             )
@@ -106,7 +113,8 @@ public sealed class SqliteRetentionStore(BotDbContext db)
             var questionCutoff = now.AddDays(-options.QuestionsDays);
             var questions = await db
                 .AgentQuestions.Where(row =>
-                    row.PublicationState != "pending" && row.AnswerNoticeState != "pending"
+                    row.PublicationState != QuestionPublicationStatus.Pending.ToValue()
+                    && row.AnswerNoticeState != QuestionAnswerNoticeState.Pending.ToValue()
                 )
                 .ToListAsync(cancellationToken);
             var answeredAt = (

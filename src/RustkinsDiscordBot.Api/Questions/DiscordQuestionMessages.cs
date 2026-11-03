@@ -213,7 +213,7 @@ public sealed class DiscordQuestionMessages(
         var builder = new StringBuilder();
         builder.AppendLine($"**Question {question.Id}: {Safe(question.Title)}**");
         builder.AppendLine(
-            $"Demandée par {Safe(question.RequestedBy)} · Statut : {question.Status}"
+            $"Demandée par {Safe(question.RequestedBy)} · Statut : {question.Status.ToValue()}"
         );
         builder.AppendLine($"Question : {Safe(question.Question)}");
         builder.AppendLine($"Contexte : {Safe(question.Context)}");

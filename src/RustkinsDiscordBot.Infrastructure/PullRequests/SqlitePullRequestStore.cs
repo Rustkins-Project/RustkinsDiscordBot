@@ -56,7 +56,9 @@ public sealed class SqlitePullRequestStore(BotDbContext db, TimeProvider? timePr
     ) =>
         await db
             .GitHubDeliveries.AsNoTracking()
-            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .Where(row =>
+                row.State == DurableQueueState.Pending.ToValue() && row.NextAttemptAt <= now
+            )
             .OrderBy(row => row.NextAttemptAt)
             .Take(20)
             .Select(row => new PendingPullRequest(
@@ -113,7 +115,7 @@ public sealed class SqlitePullRequestStore(BotDbContext db, TimeProvider? timePr
         var row = await db.GitHubDeliveries.FindAsync([deliveryId], cancellationToken);
         if (row is null)
             return;
-        row.State = "completed";
+        row.State = DurableQueueState.Completed.ToValue();
         await DurableQueueCheckpoint.RecordAsync(
             db,
             DurableQueueNames.PullRequestDeliveries,
@@ -133,15 +135,19 @@ public sealed class SqlitePullRequestStore(BotDbContext db, TimeProvider? timePr
     )
     {
         var row = await db.GitHubDeliveries.FindAsync([deliveryId], cancellationToken);
-        if (row is null || row.State != "pending")
+        if (row is null || row.State != DurableQueueState.Pending.ToValue())
             return false;
         row.Attempts++;
-        row.State = !retryable || row.Attempts >= 5 ? "failed" : "pending";
+        row.State = (
+            !retryable || row.Attempts >= 5 ? DurableQueueState.Failed : DurableQueueState.Pending
+        ).ToValue();
         row.NextAttemptAt =
-            row.State == "pending" ? RetrySchedule.Next(now, row.Attempts, retryNotBefore) : now;
+            row.State == DurableQueueState.Pending.ToValue()
+                ? RetrySchedule.Next(now, row.Attempts, retryNotBefore)
+                : now;
         row.LastError = error[..Math.Min(error.Length, 500)];
         await db.SaveChangesAsync(cancellationToken);
-        return row.State == "failed";
+        return row.State == DurableQueueState.Failed.ToValue();
     }
 
     public async Task<IReadOnlyList<TrackedPullRequest>> GetReminderCandidatesAsync(
@@ -194,7 +200,9 @@ public sealed class SqlitePullRequestStore(BotDbContext db, TimeProvider? timePr
     {
         var rows = await db
             .PullRequestReminders.AsNoTracking()
-            .Where(row => row.State == "pending" && row.NextAttemptAt <= now)
+            .Where(row =>
+                row.State == DurableQueueState.Pending.ToValue() && row.NextAttemptAt <= now
+            )
             .OrderBy(row => row.NextAttemptAt)
             .Take(20)
             .Join(
@@ -229,7 +237,7 @@ public sealed class SqlitePullRequestStore(BotDbContext db, TimeProvider? timePr
         );
         if (row is null)
             return;
-        row.State = "completed";
+        row.State = DurableQueueState.Completed.ToValue();
         row.SentAt = _timeProvider.GetUtcNow();
         await DurableQueueCheckpoint.RecordAsync(
             db,
@@ -252,14 +260,18 @@ public sealed class SqlitePullRequestStore(BotDbContext db, TimeProvider? timePr
             [reminder.Key.RepositoryId, reminder.Key.Number, reminder.Ordinal],
             cancellationToken
         );
-        if (row is null || row.State != "pending")
+        if (row is null || row.State != DurableQueueState.Pending.ToValue())
             return false;
         row.Attempts++;
-        row.State = !retryable || row.Attempts >= 5 ? "failed" : "pending";
+        row.State = (
+            !retryable || row.Attempts >= 5 ? DurableQueueState.Failed : DurableQueueState.Pending
+        ).ToValue();
         row.NextAttemptAt =
-            row.State == "pending" ? RetrySchedule.Next(now, row.Attempts, retryNotBefore) : now;
+            row.State == DurableQueueState.Pending.ToValue()
+                ? RetrySchedule.Next(now, row.Attempts, retryNotBefore)
+                : now;
         await db.SaveChangesAsync(cancellationToken);
-        return row.State == "failed";
+        return row.State == DurableQueueState.Failed.ToValue();
     }
 
     private static TrackedPullRequest ToModel(TrackedPrRow row) =>

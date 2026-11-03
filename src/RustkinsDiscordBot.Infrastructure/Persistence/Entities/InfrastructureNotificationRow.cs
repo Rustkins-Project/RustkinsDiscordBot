@@ -12,6 +12,6 @@ public sealed class InfrastructureNotificationRow
     public DateTimeOffset NextAttemptAt { get; set; }
     public DateTimeOffset? SentAt { get; set; }
     public int Attempts { get; set; }
-    public string State { get; set; } = "pending";
+    public string State { get; set; } = DurableQueueState.Pending.ToValue();
     public string? LastError { get; set; }
 }

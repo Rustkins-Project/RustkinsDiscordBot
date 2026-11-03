@@ -49,10 +49,11 @@ public sealed class DiscordInfrastructureMessages(
     {
         var title = notification.Kind switch
         {
-            "runner-offline" => "🔴 Runner GitHub Actions hors ligne",
-            "runner-online" => "🟢 Runner GitHub Actions rétabli",
-            "job-queued" => "🟠 Job GitHub Actions en attente prolongée",
-            "job-resolved" => "🟢 Job GitHub Actions débloqué",
+            InfrastructureNotificationKind.RunnerOffline => "🔴 Runner GitHub Actions hors ligne",
+            InfrastructureNotificationKind.RunnerOnline => "🟢 Runner GitHub Actions rétabli",
+            InfrastructureNotificationKind.JobQueued =>
+                "🟠 Job GitHub Actions en attente prolongée",
+            InfrastructureNotificationKind.JobResolved => "🟢 Job GitHub Actions débloqué",
             _ => throw new ArgumentOutOfRangeException(nameof(notification)),
         };
         var subject = Safe(notification.Subject, 150);

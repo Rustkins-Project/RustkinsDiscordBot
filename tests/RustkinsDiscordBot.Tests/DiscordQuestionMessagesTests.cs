@@ -49,7 +49,7 @@ public sealed class DiscordQuestionMessagesTests
             text,
             context,
             [new QuestionReference("PR", "https://github.com/Rustkins/bot/pull/7")],
-            "pending",
+            QuestionStatus.Pending,
             DateTimeOffset.UtcNow,
             null,
             null,

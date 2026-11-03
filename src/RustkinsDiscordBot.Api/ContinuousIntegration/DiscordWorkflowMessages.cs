@@ -6,6 +6,7 @@ using RustkinsDiscordBot.Application.ContinuousIntegration;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
 using RustkinsDiscordBot.Application.Discord;
+using RustkinsDiscordBot.Domain.ContinuousIntegration;
 
 namespace RustkinsDiscordBot.Api.ContinuousIntegration;
 
@@ -52,7 +53,7 @@ public sealed class DiscordWorkflowMessages(
     {
         var run = notification.Run;
         var title =
-            notification.Kind == "failure"
+            notification.Kind == WorkflowNotificationKind.Failure
                 ? "🔴 Échec GitHub Actions"
                 : "🟢 GitHub Actions rétabli";
         var builder = new StringBuilder();
@@ -64,7 +65,10 @@ public sealed class DiscordWorkflowMessages(
         builder.AppendLine($"Statut : {Safe(run.Conclusion, 50)}");
         var marker = Marker(notification.Id);
         var footer = $"{run.Url}\n{marker}";
-        if (notification.Kind == "failure" && notification.FailedJobs.Count > 0)
+        if (
+            notification.Kind == WorkflowNotificationKind.Failure
+            && notification.FailedJobs.Count > 0
+        )
         {
             builder.AppendLine("Jobs échoués :");
             for (var index = 0; index < notification.FailedJobs.Count; index++)

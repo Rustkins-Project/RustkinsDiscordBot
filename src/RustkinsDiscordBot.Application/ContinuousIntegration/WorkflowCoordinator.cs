@@ -1,5 +1,6 @@
 using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
+using RustkinsDiscordBot.Domain.ContinuousIntegration;
 
 namespace RustkinsDiscordBot.Application.ContinuousIntegration;
 
@@ -17,17 +18,17 @@ public sealed class WorkflowCoordinator(
         var obsolete = await store.IsObsoleteAsync(delivery.Run, cancellationToken);
         if (!obsolete)
         {
-            var opposite = delivery.Run.Conclusion switch
+            WorkflowNotificationKind? opposite = delivery.Run.Conclusion switch
             {
-                "failure" => "recovery",
-                "success" => "failure",
+                "failure" => WorkflowNotificationKind.Recovery,
+                "success" => WorkflowNotificationKind.Failure,
                 _ => null,
             };
             if (opposite is not null)
                 foreach (
                     var notification in await store.GetUnconfirmedNotificationsAsync(
                         delivery.Run,
-                        opposite,
+                        opposite.Value,
                         cancellationToken
                     )
                 )
