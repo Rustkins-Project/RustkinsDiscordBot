@@ -28,13 +28,16 @@ public sealed class GitHubPullRequestSourceTests
             var source = new GitHubPullRequestSource(
                 new GitHubApiClient(
                     client,
-                    Options.Create(
-                        new GitHubOptions
-                        {
-                            AppId = 1,
-                            InstallationId = 2,
-                            PrivateKeyPath = keyPath,
-                        }
+                    new GitHubInstallationTokenProvider(
+                        client,
+                        Options.Create(
+                            new GitHubOptions
+                            {
+                                AppId = 1,
+                                InstallationId = 2,
+                                PrivateKeyPath = keyPath,
+                            }
+                        )
                     )
                 )
             );

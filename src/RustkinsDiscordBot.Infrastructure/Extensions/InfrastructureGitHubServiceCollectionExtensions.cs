@@ -27,11 +27,20 @@ public static class InfrastructureGitHubServiceCollectionExtensions
             )
             .ValidateOnStart();
 
-        services.AddHttpClient<GitHubApiClient>(client =>
+        static void ConfigureClient(HttpClient client)
         {
             client.BaseAddress = new Uri("https://api.github.com/");
             client.DefaultRequestHeaders.UserAgent.ParseAdd("RustkinsDiscordBot/1.0");
-        });
+        }
+        services.AddHttpClient<GitHubApiClient>(ConfigureClient);
+        services.AddHttpClient(GitHubInstallationTokenProvider.HttpClientName, ConfigureClient);
+        services.AddSingleton<IGitHubInstallationTokenProvider>(
+            provider => new GitHubInstallationTokenProvider(
+                provider.GetRequiredService<IHttpClientFactory>(),
+                provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<GitHubOptions>>(),
+                provider.GetRequiredService<TimeProvider>()
+            )
+        );
         services.AddScoped<IPullRequestSource, GitHubPullRequestSource>();
         services.AddScoped<IGitHubMonitoringSource, GitHubMonitoringSource>();
         services.AddScoped<IWorkflowJobs, GitHubWorkflowJobs>();
