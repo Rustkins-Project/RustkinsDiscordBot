@@ -504,6 +504,12 @@ public sealed class FoundationTests
         );
         using var rejected = await client.PostAsJsonAsync("/internal/questions", input);
         Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+        Assert.NotNull(rejected.Headers.RetryAfter?.Delta);
+        Assert.InRange(
+            rejected.Headers.RetryAfter!.Delta!.Value,
+            TimeSpan.FromSeconds(1),
+            TimeSpan.FromHours(1)
+        );
         Assert.Equal(
             "rate_limited",
             (await rejected.Content.ReadFromJsonAsync<ProblemResponse>())?.ErrorCode
