@@ -6,6 +6,7 @@ using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
 using RustkinsDiscordBot.Application.Operations;
 using RustkinsDiscordBot.Domain.ContinuousIntegration;
 using RustkinsDiscordBot.Infrastructure.Operations;
+using RustkinsDiscordBot.Infrastructure.Persistence;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.ContinuousIntegration;
@@ -161,15 +162,18 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
         Guid id,
         DateTimeOffset now,
         string errorCode,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     )
     {
         var row = await db.CiWorkflowDeliveries.FindAsync([id], cancellationToken);
         if (row is null || row.State != "pending")
             return false;
         row.Attempts++;
-        row.State = row.Attempts >= 5 ? "failed" : "pending";
-        row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
+        row.State = !retryable || row.Attempts >= 5 ? "failed" : "pending";
+        row.NextAttemptAt =
+            row.State == "pending" ? RetrySchedule.Next(now, row.Attempts, retryNotBefore) : now;
         row.LastError = errorCode[..Math.Min(errorCode.Length, 100)];
         await db.SaveChangesAsync(cancellationToken);
         return row.State == "failed";
@@ -241,15 +245,18 @@ public sealed class SqliteWorkflowStore(BotDbContext db) : IWorkflowStore
         Guid id,
         DateTimeOffset now,
         string errorCode,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     )
     {
         var row = await db.CiNotifications.FindAsync([id], cancellationToken);
         if (row is null || row.State != "pending")
             return false;
         row.Attempts++;
-        row.State = row.Attempts >= 5 ? "failed" : "pending";
-        row.NextAttemptAt = now.AddMinutes(Math.Pow(2, row.Attempts));
+        row.State = !retryable || row.Attempts >= 5 ? "failed" : "pending";
+        row.NextAttemptAt =
+            row.State == "pending" ? RetrySchedule.Next(now, row.Attempts, retryNotBefore) : now;
         row.LastError = errorCode[..Math.Min(errorCode.Length, 100)];
         await db.SaveChangesAsync(cancellationToken);
         return row.State == "failed";

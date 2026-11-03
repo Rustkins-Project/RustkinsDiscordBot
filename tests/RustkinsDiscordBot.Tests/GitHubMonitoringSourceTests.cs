@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
+using RustkinsDiscordBot.Application.Reliability;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 using RustkinsDiscordBot.Infrastructure.Monitoring;
 
@@ -55,7 +56,7 @@ public sealed class GitHubMonitoringSourceTests
             );
             handler.IncompleteRuns = false;
             handler.Fail = true;
-            await Assert.ThrowsAsync<HttpRequestException>(() =>
+            await Assert.ThrowsAsync<ExternalRequestException>(() =>
                 source.GetQueuedJobsAsync("Rustkins/bot", default)
             );
         }

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using RustkinsDiscordBot.Application.Reliability;
 
 namespace RustkinsDiscordBot.Infrastructure.GitHub;
 
@@ -22,7 +23,7 @@ public sealed class GitHubApiClient(HttpClient client, IOptions<GitHubOptions> o
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
         using var response = await client.SendAsync(request, cancellationToken);
-        response.EnsureSuccessStatusCode();
+        EnsureSuccess(response);
         return await JsonDocument.ParseAsync(
             await response.Content.ReadAsStreamAsync(cancellationToken),
             cancellationToken: cancellationToken
@@ -94,7 +95,7 @@ public sealed class GitHubApiClient(HttpClient client, IOptions<GitHubOptions> o
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
             request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
             using var response = await client.SendAsync(request, cancellationToken);
-            response.EnsureSuccessStatusCode();
+            EnsureSuccess(response);
             using var json = await JsonDocument.ParseAsync(
                 await response.Content.ReadAsStreamAsync(cancellationToken),
                 cancellationToken: cancellationToken
@@ -115,4 +116,24 @@ public sealed class GitHubApiClient(HttpClient client, IOptions<GitHubOptions> o
             .TrimEnd('=')
             .Replace('+', '-')
             .Replace('/', '_');
+
+    private static void EnsureSuccess(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode)
+            return;
+        var now = DateTimeOffset.UtcNow;
+        var retryNotBefore = response.Headers.RetryAfter?.Date;
+        if (response.Headers.RetryAfter?.Delta is { } delta)
+            retryNotBefore = now.Add(delta);
+        if (
+            response.Headers.TryGetValues("X-RateLimit-Reset", out var values)
+            && long.TryParse(values.FirstOrDefault(), out var reset)
+        )
+        {
+            var resetAt = DateTimeOffset.FromUnixTimeSeconds(reset);
+            if (retryNotBefore is null || resetAt > retryNotBefore)
+                retryNotBefore = resetAt;
+        }
+        throw new ExternalRequestException("github", response.StatusCode, retryNotBefore);
+    }
 }

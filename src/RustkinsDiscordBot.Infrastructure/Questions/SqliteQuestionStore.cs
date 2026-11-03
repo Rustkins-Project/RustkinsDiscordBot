@@ -6,6 +6,7 @@ using RustkinsDiscordBot.Application.Questions.Contracts;
 using RustkinsDiscordBot.Application.Questions.Models;
 using RustkinsDiscordBot.Domain.Questions;
 using RustkinsDiscordBot.Infrastructure.Operations;
+using RustkinsDiscordBot.Infrastructure.Persistence;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.Questions;
@@ -120,15 +121,20 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
         Guid id,
         DateTimeOffset now,
         string error,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     )
     {
         var row =
             await db.AgentQuestions.FindAsync([id], cancellationToken)
             ?? throw new InvalidOperationException("Question missing.");
         row.PublicationAttempts++;
-        row.PublicationState = row.PublicationAttempts >= 5 ? "failed" : "pending";
-        row.NextPublicationAttemptAt = now.AddMinutes(Math.Pow(2, row.PublicationAttempts));
+        row.PublicationState = !retryable || row.PublicationAttempts >= 5 ? "failed" : "pending";
+        row.NextPublicationAttemptAt =
+            row.PublicationState == "pending"
+                ? RetrySchedule.Next(now, row.PublicationAttempts, retryNotBefore)
+                : now;
         row.PublicationError = Truncate(error);
         await db.SaveChangesAsync(cancellationToken);
         return row.PublicationState == "failed";
@@ -248,15 +254,20 @@ public sealed class SqliteQuestionStore(BotDbContext db) : IQuestionStore
         Guid id,
         DateTimeOffset now,
         string error,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     )
     {
         var row =
             await db.AgentQuestions.FindAsync([id], cancellationToken)
             ?? throw new InvalidOperationException("Question missing.");
         row.AnswerNoticeAttempts++;
-        row.AnswerNoticeState = row.AnswerNoticeAttempts >= 5 ? "failed" : "pending";
-        row.NextAnswerNoticeAttemptAt = now.AddMinutes(Math.Pow(2, row.AnswerNoticeAttempts));
+        row.AnswerNoticeState = !retryable || row.AnswerNoticeAttempts >= 5 ? "failed" : "pending";
+        row.NextAnswerNoticeAttemptAt =
+            row.AnswerNoticeState == "pending"
+                ? RetrySchedule.Next(now, row.AnswerNoticeAttempts, retryNotBefore)
+                : now;
         row.AnswerNoticeError = Truncate(error);
         await db.SaveChangesAsync(cancellationToken);
         return row.AnswerNoticeState == "failed";

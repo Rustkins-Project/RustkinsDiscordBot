@@ -20,7 +20,9 @@ public interface IWorkflowStore
         Guid id,
         DateTimeOffset now,
         string errorCode,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     );
     Task<IReadOnlyList<WorkflowNotification>> GetDueNotificationsAsync(
         DateTimeOffset now,
@@ -36,6 +38,8 @@ public interface IWorkflowStore
         Guid id,
         DateTimeOffset now,
         string errorCode,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     );
 }

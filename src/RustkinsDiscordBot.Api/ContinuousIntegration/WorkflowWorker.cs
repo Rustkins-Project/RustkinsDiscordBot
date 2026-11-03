@@ -1,3 +1,4 @@
+using RustkinsDiscordBot.Api.Reliability;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 
@@ -44,6 +45,7 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<Workflow
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(
                     exception,
                     "Workflow delivery failed for {DeliveryId}",
@@ -53,8 +55,10 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<Workflow
                     await store.FailDeliveryAsync(
                         delivery.Id,
                         now,
-                        exception.GetType().Name,
-                        cancellationToken
+                        failure.ErrorCode,
+                        cancellationToken,
+                        failure.Retryable,
+                        failure.RetryNotBefore
                     )
                 )
                     logger.LogError(
@@ -71,6 +75,7 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<Workflow
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(
                     exception,
                     "Workflow notification failed for {NotificationId}",
@@ -80,8 +85,10 @@ public sealed class WorkflowWorker(IServiceScopeFactory scopes, ILogger<Workflow
                     await store.FailNotificationAsync(
                         notification.Id,
                         now,
-                        exception.GetType().Name,
-                        cancellationToken
+                        failure.ErrorCode,
+                        cancellationToken,
+                        failure.Retryable,
+                        failure.RetryNotBefore
                     )
                 )
                     logger.LogError(

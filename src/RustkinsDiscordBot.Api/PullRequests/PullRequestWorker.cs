@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Api.Reliability;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 
@@ -46,13 +47,16 @@ public sealed class PullRequestWorker(
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(exception, "PR delivery {DeliveryId} failed", pending.DeliveryId);
                 if (
                     await store.FailAsync(
                         pending.DeliveryId,
                         now,
-                        exception.GetType().Name,
-                        cancellationToken
+                        failure.ErrorCode,
+                        cancellationToken,
+                        failure.Retryable,
+                        failure.RetryNotBefore
                     )
                 )
                     logger.LogError(
@@ -99,13 +103,22 @@ public sealed class PullRequestWorker(
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
+                var failure = ProviderFailureClassifier.Classify(exception);
                 logger.LogWarning(
                     exception,
                     "PR reminder delivery failed for {Repository} #{Number}",
                     reminder.Key.Repository,
                     reminder.Key.Number
                 );
-                if (await store.FailReminderAsync(reminder, now, cancellationToken))
+                if (
+                    await store.FailReminderAsync(
+                        reminder,
+                        now,
+                        cancellationToken,
+                        failure.Retryable,
+                        failure.RetryNotBefore
+                    )
+                )
                     logger.LogError(
                         "PR reminder for {Repository} #{Number} moved to the dead-letter queue",
                         reminder.Key.Repository,

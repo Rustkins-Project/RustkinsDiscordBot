@@ -23,7 +23,9 @@ public interface IPullRequestStore
         Guid deliveryId,
         DateTimeOffset now,
         string error,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     );
     Task<IReadOnlyList<TrackedPullRequest>> GetReminderCandidatesAsync(
         DateTimeOffset now,
@@ -45,6 +47,8 @@ public interface IPullRequestStore
     Task<bool> FailReminderAsync(
         PendingReminder reminder,
         DateTimeOffset now,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool retryable = true,
+        DateTimeOffset? retryNotBefore = null
     );
 }
