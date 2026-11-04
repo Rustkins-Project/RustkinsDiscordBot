@@ -17,6 +17,26 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.13");
 
+            modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.ActivityDigestRow", b =>
+                {
+                    b.Property<string>("ReportDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PayloadJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ReportDate");
+
+                    b.ToTable("ActivityDigests");
+                });
+
             modelBuilder.Entity("RustkinsDiscordBot.Infrastructure.Persistence.Entities.AgentQuestionRow", b =>
                 {
                     b.Property<Guid>("Id")

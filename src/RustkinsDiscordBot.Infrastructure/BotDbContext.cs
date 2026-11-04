@@ -20,6 +20,7 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
     public DbSet<AuditEventRow> AuditEvents => Set<AuditEventRow>();
     public DbSet<DurableQueueCheckpointRow> DurableQueueCheckpoints =>
         Set<DurableQueueCheckpointRow>();
+    public DbSet<ActivityDigestRow> ActivityDigests => Set<ActivityDigestRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -106,6 +107,7 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
             .HasIndex(row => new { row.State, row.NextAttemptAt });
         modelBuilder.Entity<AuditEventRow>().HasKey(row => row.Id);
         modelBuilder.Entity<DurableQueueCheckpointRow>().HasKey(row => row.Name);
+        modelBuilder.Entity<ActivityDigestRow>().HasKey(row => row.ReportDate);
         modelBuilder
             .Entity<InfrastructureNotificationRow>()
             .HasIndex(row => new

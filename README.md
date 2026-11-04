@@ -42,6 +42,12 @@ Renseigner `DISCORD_INFRASTRUCTURE_CHANNEL_ID` dans `.env`. Le suivi des runners
 
 Le bot sonde GitHub toutes les `MONITORING_RUNNER_POLL_MINUTES` minutes (5 par défaut). Il annonce un runner après `MONITORING_RUNNER_OFFLINE_CONSECUTIVE_CHECKS` observations `offline` consécutives (2 par défaut), puis son retour `online` si l'alerte a été publiée. Un job `queued` est annoncé après `MONITORING_QUEUED_JOB_THRESHOLD_MINUTES` minutes observées (20 par défaut). L'API des jobs ne fournit pas de date de mise en attente fiable : le compteur commence à la première observation par le bot et survit aux redémarrages. Une notification de résolution du job est possible avec `MONITORING_NOTIFY_QUEUED_JOB_RESOLUTION=true` (désactivée par défaut). Les états et notifications sont conservés dans SQLite ; les messages Discord ont un marqueur de reprise, avec cinq tentatives au maximum. Une erreur de lecture GitHub n'est pas traitée comme un retour à la normale.
 
+## Point d’activité quotidien
+
+Le bot lit chaque matin les fiches Markdown du dépôt `Rustkins-Project/RustkinsActivity` via la GitHub App, puis publie dans un canal Discord dédié les activités groupées par profil avec leur titre, leur type et leur statut. Le rapport contient toutes les activités encore actives (`in_progress`, `blocked`, `paused`) et les activités terminales mises à jour pendant les dernières 24 heures.
+
+Renseigner `DISCORD_ACTIVITIES_CHANNEL_ID`. L’horaire local par défaut est 09:00 dans le fuseau `Europe/Paris` ; il peut être modifié avec `ACTIVITY_DIGEST_HOUR`, `ACTIVITY_DIGEST_MINUTE` et `ACTIVITY_DIGEST_TIME_ZONE`. Le dépôt, la branche et la fenêtre récente sont configurables avec `ACTIVITY_DIGEST_REPOSITORY`, `ACTIVITY_DIGEST_BRANCH` et `ACTIVITY_DIGEST_RECENT_HOURS`. La GitHub App doit être installée sur le dépôt d’activités avec la permission **Contents: Read**.
+
 ## Rétention et audit
 
 Le nettoyage quotidien applique `RETENTION_CLOSED_PR_DAYS=90`, `RETENTION_WEBHOOK_DELIVERY_DAYS=7`, `RETENTION_NOTIFICATION_HISTORY_DAYS=30` et `RETENTION_AUDIT_DAYS=90` par défaut. `RETENTION_QUESTIONS_DAYS=0` conserve les questions et réponses sans expiration automatique ; une valeur positive supprime les questions anciennes après la fin des publications et notifications en attente. La durée des PR fermées démarre à leur première fermeture observée par le bot ; une réouverture remet ce compteur à zéro. Les livraisons encore en attente et les alertes actives sont conservées. Les validations de réponse acceptées et refusées sont auditées avec l'ID Discord du validateur, l'issue, la référence et l'heure, sans enregistrer le texte de la réponse dans l'audit.
@@ -58,7 +64,7 @@ dotnet build RustkinsDiscordBot.slnx --no-restore
 dotnet test RustkinsDiscordBot.slnx --no-build
 ```
 
-La configuration utilise les variables d'environnement .NET (`Discord__BotToken`, `Team__Users__*`, `InternalApi__ServiceToken`, `InternalApi__Clients__*`, `ConnectionStrings__BotDb`, `GitHub__*`, `PullRequests__*`, `Monitoring__*`, `Retention__*`). Les trois IDs Discord et logins GitHub, l'ID de guild et les IDs des canaux PR, questions, alertes CI et infrastructure sont obligatoires. Chaque jeton contient au moins 32 caractères. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` ; la commande contextuelle reçoit le message ciblé sans lecture générale des threads.
+La configuration utilise les variables d'environnement .NET (`Discord__BotToken`, `Team__Users__*`, `InternalApi__ServiceToken`, `InternalApi__Clients__*`, `ConnectionStrings__BotDb`, `GitHub__*`, `PullRequests__*`, `Monitoring__*`, `ActivityDigest__*`, `Retention__*`). Les trois IDs Discord et logins GitHub, l'ID de guild et les IDs des canaux PR, questions, alertes CI, infrastructure et activités sont obligatoires. Chaque jeton contient au moins 32 caractères. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` ; la commande contextuelle reçoit le message ciblé sans lecture générale des threads.
 
 Pour appliquer la migration SQLite avant le démarrage :
 
@@ -74,7 +80,7 @@ Renseigner `.env` à partir de `.env.example`, puis lancer `docker compose up --
 
 ### Essai local sur un serveur Discord de test
 
-Créer une application Discord dédiée, l'installer sur le serveur de test et lui donner accès aux quatre canaux configurés (PR, questions, alertes CI, infrastructure). Créer une GitHub App de test, l'installer sur le seul dépôt à suivre, puis renseigner les permissions et événements indiqués dans les sections D1 et D3. Le suivi d'un runner d'organisation est facultatif. Copier `.env.example` vers `.env`, remplir les valeurs vides et indiquer dans `GITHUB_PRIVATE_KEY_FILE` le chemin absolu du fichier PEM téléchargé. Les trois membres configurés doivent avoir des IDs Discord et logins GitHub distincts ; le login du client IA doit être celui de l'un d'eux. Garder `.env` et le PEM hors de Git.
+Créer une application Discord dédiée, l'installer sur le serveur de test et lui donner accès aux cinq canaux configurés (PR, questions, alertes CI, infrastructure, activités). Créer une GitHub App de test, l'installer sur les dépôts suivis et sur `RustkinsActivity`, puis renseigner les permissions et événements indiqués dans les sections D1, D3 et « Point d’activité quotidien ». Le suivi d'un runner d'organisation est facultatif. Copier `.env.example` vers `.env`, remplir les valeurs vides et indiquer dans `GITHUB_PRIVATE_KEY_FILE` le chemin absolu du fichier PEM téléchargé. Les trois membres configurés doivent avoir des IDs Discord et logins GitHub distincts ; le login du client IA doit être celui de l'un d'eux. Garder `.env` et le PEM hors de Git.
 
 ```powershell
 Copy-Item .env.example .env

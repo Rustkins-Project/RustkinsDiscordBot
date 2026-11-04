@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using RustkinsDiscordBot.Application.Activities;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
 using RustkinsDiscordBot.Application.Monitoring;
 using RustkinsDiscordBot.Application.PullRequests;
@@ -22,6 +23,7 @@ public static class ApplicationServiceCollectionExtensions
         ));
 
         services.AddScoped<QuestionWorkflow>();
+        services.AddScoped<ActivityDigestCoordinator>();
         services.AddScoped<WorkflowCoordinator>();
         services.AddScoped<MonitoringCoordinator>();
         services.AddScoped<PullRequestCoordinator>();
