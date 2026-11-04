@@ -541,6 +541,7 @@ public sealed class FoundationTests
             ["Discord:Channels:AgentQuestions"] = "124",
             ["Discord:Channels:CiAlerts"] = "125",
             ["Discord:Channels:Infrastructure"] = "126",
+            ["Discord:Channels:Activities"] = "127",
             ["Discord:GuildId"] = "456",
             ["Team:Users:0:DiscordId"] = "200",
             ["Team:Users:0:GitHubLogin"] = "alice",
@@ -612,6 +613,12 @@ public sealed class FoundationTests
                             == typeof(RustkinsDiscordBot.Api.Retention.RetentionWorker)
                     );
                     services.Remove(retentionWorker);
+                    var activityWorker = services.Single(descriptor =>
+                        descriptor.ServiceType == typeof(IHostedService)
+                        && descriptor.ImplementationType
+                            == typeof(RustkinsDiscordBot.Api.Activities.ActivityDigestWorker)
+                    );
+                    services.Remove(activityWorker);
                 });
             });
         }
