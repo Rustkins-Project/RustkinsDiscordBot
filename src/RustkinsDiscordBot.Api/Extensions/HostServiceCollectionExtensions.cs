@@ -15,6 +15,7 @@ public static class HostServiceCollectionExtensions
         services.AddRustkinsBotWorkflows();
         services.AddRustkinsBotMonitoring();
         services.AddRustkinsBotRetention();
+        services.AddRustkinsBotActivityDigest();
         services.AddRustkinsBotDiscord();
         services.AddRustkinsBotPullRequests();
         services.AddRustkinsBotHttp();

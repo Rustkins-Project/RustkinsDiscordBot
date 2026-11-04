@@ -25,6 +25,14 @@ services:
       Discord__Channels__AgentQuestions: ${DISCORD_AGENT_QUESTIONS_CHANNEL_ID:?required}
       Discord__Channels__CiAlerts: ${DISCORD_CI_ALERTS_CHANNEL_ID:?required}
       Discord__Channels__Infrastructure: ${DISCORD_INFRASTRUCTURE_CHANNEL_ID:?required}
+      Discord__Channels__Activities: ${DISCORD_ACTIVITIES_CHANNEL_ID:?required}
+      ActivityDigest__Repository: ${ACTIVITY_DIGEST_REPOSITORY:-Rustkins-Project/RustkinsActivity}
+      ActivityDigest__Branch: ${ACTIVITY_DIGEST_BRANCH:-main}
+      ActivityDigest__Hour: ${ACTIVITY_DIGEST_HOUR:-9}
+      ActivityDigest__Minute: ${ACTIVITY_DIGEST_MINUTE:-0}
+      ActivityDigest__TimeZoneId: ${ACTIVITY_DIGEST_TIME_ZONE:-Europe/Paris}
+      ActivityDigest__RecentHours: ${ACTIVITY_DIGEST_RECENT_HOURS:-24}
+      ActivityDigest__RetryMinutes: ${ACTIVITY_DIGEST_RETRY_MINUTES:-15}
       Monitoring__RunnerPollMinutes: ${MONITORING_RUNNER_POLL_MINUTES:-5}
       Monitoring__RunnerOfflineConsecutiveChecks: ${MONITORING_RUNNER_OFFLINE_CONSECUTIVE_CHECKS:-2}
       Monitoring__QueuedJobThresholdMinutes: ${MONITORING_QUEUED_JOB_THRESHOLD_MINUTES:-20}

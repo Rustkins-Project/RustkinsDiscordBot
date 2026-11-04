@@ -21,8 +21,9 @@ public static class HostDiscordServiceCollectionExtensions
                     && options.Channels.PullRequests > 0
                     && options.Channels.AgentQuestions > 0
                     && options.Channels.CiAlerts > 0
-                    && options.Channels.Infrastructure > 0,
-                "Discord bot token, guild, pull request, question, CI and infrastructure channels are required."
+                    && options.Channels.Infrastructure > 0
+                    && options.Channels.Activities > 0,
+                "Discord bot token, guild, pull request, question, CI, infrastructure and activity channels are required."
             )
             .ValidateOnStart();
 
