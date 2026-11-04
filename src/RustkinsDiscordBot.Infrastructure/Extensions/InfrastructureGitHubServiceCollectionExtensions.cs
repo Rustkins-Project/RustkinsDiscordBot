@@ -45,6 +45,7 @@ public static class InfrastructureGitHubServiceCollectionExtensions
         );
         services.AddScoped<IPullRequestSource, GitHubPullRequestSource>();
         services.AddScoped<IProjectActivitySource, GitHubProjectActivitySource>();
+        services.AddScoped<IActivityDigestStore, SqliteActivityDigestStore>();
         services.AddScoped<IGitHubMonitoringSource, GitHubMonitoringSource>();
         services.AddScoped<IWorkflowJobs, GitHubWorkflowJobs>();
 

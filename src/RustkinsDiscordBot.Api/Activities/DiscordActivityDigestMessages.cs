@@ -27,7 +27,7 @@ public sealed class DiscordActivityDigestMessages(
                 await reconciler.FindAsync(
                     discord.Value.Channels.Activities,
                     marker,
-                    digest.RecentSince,
+                    digest.MarkerSince,
                     cancellationToken
                 )
                 is not null

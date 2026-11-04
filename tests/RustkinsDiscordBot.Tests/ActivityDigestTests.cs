@@ -1,11 +1,14 @@
 using System.Net;
 using System.Text;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Api.Activities;
 using RustkinsDiscordBot.Application.Activities;
 using RustkinsDiscordBot.Application.Activities.Configuration;
 using RustkinsDiscordBot.Application.Activities.Contracts;
 using RustkinsDiscordBot.Application.Activities.Models;
+using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Activities;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 
@@ -23,11 +26,13 @@ public sealed class ActivityDigestTests
             Activity("recent", "Timothy", "completed", Now.AddHours(-2)),
             Activity("old", "Loick", "completed", Now.AddDays(-2)),
         ]);
+        var store = new Store();
         var messages = new Messages();
 
-        await new ActivityDigestCoordinator(source, messages).PublishAsync(
+        await new ActivityDigestCoordinator(source, store, messages).PublishAsync(
             new DateOnly(2026, 11, 4),
             Now,
+            Now.AddHours(-8),
             TimeSpan.FromHours(24),
             default
         );
@@ -37,6 +42,55 @@ public sealed class ActivityDigestTests
             activity => Assert.Equal("active", activity.Id),
             activity => Assert.Equal("recent", activity.Id)
         );
+        Assert.True(store.Value?.Published);
+    }
+
+    [Fact]
+    public async Task Coordinator_RetriesThePersistedSnapshotAndSkipsPublishedDigest()
+    {
+        var source = new Activities([Activity("original", "Alexis", "in_progress", Now)]);
+        var store = new Store();
+        var messages = new Messages { FailuresRemaining = 1 };
+        var coordinator = new ActivityDigestCoordinator(source, store, messages);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            coordinator.PublishAsync(
+                new DateOnly(2026, 11, 4),
+                Now,
+                Now.AddHours(-8),
+                TimeSpan.FromHours(24),
+                default
+            )
+        );
+        source.Values = [Activity("changed", "Timothy", "completed", Now)];
+        await coordinator.PublishAsync(
+            new DateOnly(2026, 11, 4),
+            Now.AddHours(1),
+            Now.AddHours(-8),
+            TimeSpan.FromHours(24),
+            default
+        );
+
+        Assert.Equal(1, source.Calls);
+        Assert.All(
+            messages.Digests,
+            digest => Assert.Equal("original", Assert.Single(digest.Activities).Id)
+        );
+        var afterRestartSource = new Activities(source.Values);
+        var afterRestartMessages = new Messages();
+        await new ActivityDigestCoordinator(
+            afterRestartSource,
+            store,
+            afterRestartMessages
+        ).PublishAsync(
+            new DateOnly(2026, 11, 4),
+            Now.AddHours(2),
+            Now.AddHours(-8),
+            TimeSpan.FromHours(24),
+            default
+        );
+        Assert.Equal(0, afterRestartSource.Calls);
+        Assert.Empty(afterRestartMessages.Digests);
     }
 
     [Fact]
@@ -45,6 +99,7 @@ public sealed class ActivityDigestTests
         var digest = new ActivityDigest(
             new DateOnly(2026, 11, 4),
             Now.AddHours(-24),
+            Now.AddHours(-8),
             [
                 Activity("1", "Alexis", "blocked", Now, "Corriger @everyone", "bugfix"),
                 Activity("2", "Timothy", "completed", Now, "Documenter", "documentation"),
@@ -78,7 +133,12 @@ public sealed class ActivityDigestTests
             .ToArray();
 
         var messages = DiscordActivityDigestMessages.Format(
-            new ActivityDigest(new DateOnly(2026, 11, 4), Now.AddHours(-24), activities)
+            new ActivityDigest(
+                new DateOnly(2026, 11, 4),
+                Now.AddHours(-24),
+                Now.AddHours(-8),
+                activities
+            )
         );
 
         Assert.True(messages.Count > 1);
@@ -104,6 +164,10 @@ public sealed class ActivityDigestTests
 
         Assert.Equal(new DateTimeOffset(2026, 11, 4, 8, 0, 0, TimeSpan.Zero), winter);
         Assert.Equal(new DateTimeOffset(2026, 7, 4, 7, 0, 0, TimeSpan.Zero), summer);
+        Assert.Equal(
+            new DateTimeOffset(2026, 11, 3, 23, 0, 0, TimeSpan.Zero),
+            DailyActivitySchedule.StartOfDay(new DateOnly(2026, 11, 4), timeZone)
+        );
     }
 
     [Fact]
@@ -142,6 +206,37 @@ public sealed class ActivityDigestTests
         );
     }
 
+    [Fact]
+    public async Task SqliteStore_PersistsTheExactSnapshotAndPublicationState()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new BotDbContext(
+            new DbContextOptionsBuilder<BotDbContext>().UseSqlite(connection).Options
+        );
+        await db.Database.MigrateAsync();
+        var store = new SqliteActivityDigestStore(db);
+        var digest = new ActivityDigest(
+            new DateOnly(2026, 11, 4),
+            Now.AddHours(-24),
+            Now.AddHours(-8),
+            [Activity("persisted", "Alexis", "in_progress", Now)]
+        );
+
+        await store.CreateAsync(digest, default);
+        var pending = await store.GetAsync(digest.ReportDate, default);
+        await store.MarkPublishedAsync(digest.ReportDate, default);
+        var published = await store.GetAsync(digest.ReportDate, default);
+
+        Assert.False(pending?.Published);
+        Assert.Equal(digest.ReportDate, pending?.Digest.ReportDate);
+        Assert.Equal(digest.RecentSince, pending?.Digest.RecentSince);
+        Assert.Equal(digest.MarkerSince, pending?.Digest.MarkerSince);
+        Assert.Equal("persisted", Assert.Single(pending!.Digest.Activities).Id);
+        Assert.True(published?.Published);
+        Assert.Equal("persisted", Assert.Single(published!.Digest.Activities).Id);
+    }
+
     private static ProjectActivity Activity(
         string id,
         string profile,
@@ -153,17 +248,56 @@ public sealed class ActivityDigestTests
 
     private sealed class Activities(IReadOnlyList<ProjectActivity> values) : IProjectActivitySource
     {
+        public IReadOnlyList<ProjectActivity> Values { get; set; } = values;
+        public int Calls { get; private set; }
+
         public Task<IReadOnlyList<ProjectActivity>> GetAsync(CancellationToken cancellationToken) =>
-            Task.FromResult(values);
+            Task.FromResult(Read());
+
+        private IReadOnlyList<ProjectActivity> Read()
+        {
+            Calls++;
+            return Values;
+        }
     }
 
     private sealed class Messages : IActivityDigestMessages
     {
-        public ActivityDigest? Digest { get; private set; }
+        public List<ActivityDigest> Digests { get; } = [];
+        public ActivityDigest? Digest => Digests.LastOrDefault();
+        public int FailuresRemaining { get; set; }
 
         public Task SendAsync(ActivityDigest digest, CancellationToken cancellationToken)
         {
-            Digest = digest;
+            Digests.Add(digest);
+            if (FailuresRemaining-- > 0)
+                throw new InvalidOperationException("Discord unavailable");
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class Store : IActivityDigestStore
+    {
+        public StoredActivityDigest? Value { get; private set; }
+
+        public Task<StoredActivityDigest?> GetAsync(
+            DateOnly reportDate,
+            CancellationToken cancellationToken
+        ) => Task.FromResult(Value?.Digest.ReportDate == reportDate ? Value : null);
+
+        public Task<StoredActivityDigest> CreateAsync(
+            ActivityDigest digest,
+            CancellationToken cancellationToken
+        )
+        {
+            Value ??= new StoredActivityDigest(digest, false);
+            return Task.FromResult(Value);
+        }
+
+        public Task MarkPublishedAsync(DateOnly reportDate, CancellationToken cancellationToken)
+        {
+            if (Value?.Digest.ReportDate == reportDate)
+                Value = Value with { Published = true };
             return Task.CompletedTask;
         }
     }

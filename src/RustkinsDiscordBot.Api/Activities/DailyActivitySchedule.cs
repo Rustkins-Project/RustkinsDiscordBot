@@ -15,4 +15,15 @@ public static class DailyActivitySchedule
             localCandidate = localCandidate.AddMinutes(1);
         return TimeZoneInfo.ConvertTimeToUtc(localCandidate, timeZone);
     }
+
+    public static DateTimeOffset StartOfDay(DateOnly date, TimeZoneInfo timeZone)
+    {
+        var localStart = DateTime.SpecifyKind(
+            date.ToDateTime(TimeOnly.MinValue),
+            DateTimeKind.Unspecified
+        );
+        while (timeZone.IsInvalidTime(localStart))
+            localStart = localStart.AddMinutes(1);
+        return TimeZoneInfo.ConvertTimeToUtc(localStart, timeZone);
+    }
 }

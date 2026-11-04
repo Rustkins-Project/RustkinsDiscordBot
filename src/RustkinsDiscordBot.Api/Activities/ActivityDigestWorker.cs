@@ -59,12 +59,14 @@ public sealed class ActivityDigestWorker(
         var now = timeProvider.GetUtcNow();
         var timeZone = TimeZoneInfo.FindSystemTimeZoneById(configuration.TimeZoneId);
         var localDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, timeZone).DateTime);
+        var markerSince = DailyActivitySchedule.StartOfDay(localDate, timeZone);
         await using var scope = scopes.CreateAsyncScope();
         await scope
             .ServiceProvider.GetRequiredService<ActivityDigestCoordinator>()
             .PublishAsync(
                 localDate,
                 now,
+                markerSince,
                 TimeSpan.FromHours(configuration.RecentHours),
                 cancellationToken
             );
