@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
+using RustkinsDiscordBot.Application.Activities.Contracts;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 using RustkinsDiscordBot.Application.Monitoring.Contracts;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
+using RustkinsDiscordBot.Infrastructure.Activities;
 using RustkinsDiscordBot.Infrastructure.ContinuousIntegration;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 using RustkinsDiscordBot.Infrastructure.Monitoring;
@@ -42,6 +44,7 @@ public static class InfrastructureGitHubServiceCollectionExtensions
             )
         );
         services.AddScoped<IPullRequestSource, GitHubPullRequestSource>();
+        services.AddScoped<IProjectActivitySource, GitHubProjectActivitySource>();
         services.AddScoped<IGitHubMonitoringSource, GitHubMonitoringSource>();
         services.AddScoped<IWorkflowJobs, GitHubWorkflowJobs>();
 
