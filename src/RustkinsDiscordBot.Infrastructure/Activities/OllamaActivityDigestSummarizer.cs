@@ -114,31 +114,45 @@ public sealed class OllamaActivityDigestSummarizer(
 
     private static string BuildInput(ActivityDigest digest, int maximum)
     {
-        var activities = new List<object>();
-        foreach (var activity in digest.Activities)
+        const int maximumSectionCharacters = 1_200;
+        var minimum = SerializeInput(
+            digest,
+            digest.Activities.Select(activity => Input(activity, 0)).ToArray()
+        );
+        if (minimum.Length > maximum)
+            throw new InvalidOperationException(
+                $"The activity summary input cannot represent all {digest.Activities.Count} activities "
+                    + $"within the configured {maximum}-character limit."
+            );
+
+        var lower = 0;
+        var upper = maximumSectionCharacters;
+        while (lower < upper)
         {
-            var item = Input(activity, 1_200);
-            activities.Add(item);
-            var json = SerializeInput(digest, activities);
-            if (json.Length <= maximum)
-                continue;
-            activities[^1] = Input(activity, 200);
-            json = SerializeInput(digest, activities);
-            if (json.Length <= maximum)
-                continue;
-            activities.RemoveAt(activities.Count - 1);
-            break;
+            var candidate = lower + ((upper - lower + 1) / 2);
+            var input = SerializeInput(
+                digest,
+                digest.Activities.Select(activity => Input(activity, candidate)).ToArray()
+            );
+            if (input.Length <= maximum)
+                lower = candidate;
+            else
+                upper = candidate - 1;
         }
-        return SerializeInput(digest, activities);
+
+        return SerializeInput(
+            digest,
+            digest.Activities.Select(activity => Input(activity, lower)).ToArray()
+        );
     }
 
     private static object Input(ProjectActivity activity, int sectionMaximum) =>
         new
         {
-            activity.Profile,
-            activity.Title,
-            activity.Type,
-            activity.Status,
+            Profile = Clean(activity.Profile, 100),
+            Title = Clean(activity.Title, 300),
+            Type = Clean(activity.Type, 50),
+            Status = Clean(activity.Status, 50),
             UpdatedAt = activity.UpdatedAt,
             Summary = Clean(activity.Summary, sectionMaximum),
             Journal = Clean(activity.Journal, sectionMaximum),
@@ -159,7 +173,7 @@ public sealed class OllamaActivityDigestSummarizer(
 
     private static string Clean(string? value, int maximum)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        if (maximum <= 0 || string.IsNullOrWhiteSpace(value))
             return "";
         var normalized = string.Join(
             ' ',

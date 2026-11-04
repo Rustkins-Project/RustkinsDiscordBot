@@ -96,6 +96,67 @@ public sealed class OllamaActivityDigestSummarizerTests
         Assert.Null(handler.RequestBody);
     }
 
+    [Fact]
+    public async Task Summarizer_SharesLimitedInputBudgetAcrossEveryActivity()
+    {
+        using var handler = new OllamaHandler();
+        using var client = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://ollama:11434/"),
+        };
+        var summarizer = new OllamaActivityDigestSummarizer(
+            client,
+            Options.Create(new ActivitySummaryOptions { MaxInputCharacters = 2_000 })
+        );
+        var activities = new[] { "Alexis", "Timothy", "Zoé" }
+            .Select(
+                (profile, index) =>
+                    new ProjectActivity(
+                        $"activity-{index}",
+                        profile,
+                        $"Activité de {profile}",
+                        "feature",
+                        "blocked",
+                        new DateTimeOffset(2026, 11, 4, 8, index, 0, TimeSpan.Zero)
+                    )
+                    {
+                        Summary = $"{profile}-summary {new string('s', 1_000)}",
+                        Journal = $"{profile}-journal {new string('j', 1_000)}",
+                        Blockers = $"{profile}-blocker {new string('b', 1_000)}",
+                        Result = $"{profile}-result {new string('r', 1_000)}",
+                    }
+            )
+            .ToArray();
+        var digest = new ActivityDigest(
+            new DateOnly(2026, 11, 4),
+            new DateTimeOffset(2026, 11, 3, 8, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2026, 11, 3, 23, 0, 0, TimeSpan.Zero),
+            activities
+        );
+
+        await summarizer.SummarizeAsync(digest, default);
+
+        using var request = JsonDocument.Parse(handler.RequestBody!);
+        var userContent = request
+            .RootElement.GetProperty("messages")[1]
+            .GetProperty("content")
+            .GetString()!;
+        var inputJson = userContent[(userContent.IndexOf('\n') + 1)..];
+        Assert.True(inputJson.Length <= 2_000);
+        using var input = JsonDocument.Parse(inputJson);
+        var included = input.RootElement.GetProperty("Activities").EnumerateArray().ToArray();
+        Assert.Equal(activities.Length, included.Length);
+        Assert.Collection(
+            included,
+            activity =>
+                Assert.StartsWith("Alexis-blocker", activity.GetProperty("Blockers").GetString()),
+            activity =>
+                Assert.StartsWith("Timothy-blocker", activity.GetProperty("Blockers").GetString()),
+            activity =>
+                Assert.StartsWith("Zoé-blocker", activity.GetProperty("Blockers").GetString())
+        );
+    }
+
     private sealed class OllamaHandler : HttpMessageHandler
     {
         public string? RequestBody { get; private set; }
