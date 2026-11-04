@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using RustkinsDiscordBot.Application.Activities.Models;
 
@@ -72,8 +73,45 @@ internal static class ActivityFrontmatterParser
             )
         )
             throw Invalid(path, "updated_at is not an ISO 8601 timestamp");
-        return new ProjectActivity(id, profile, title, type, status, updatedAt);
+        var sections = ReadSections(reader);
+        return new ProjectActivity(id, profile, title, type, status, updatedAt)
+        {
+            Summary = Section(sections, "Résumé"),
+            Journal = Section(sections, "Journal"),
+            Blockers = Section(sections, "Blocages et dépendances"),
+            Result = Section(sections, "Résultat et vérifications"),
+        };
     }
+
+    private static IReadOnlyDictionary<string, string> ReadSections(StringReader reader)
+    {
+        var sections = new Dictionary<string, StringBuilder>(StringComparer.OrdinalIgnoreCase);
+        StringBuilder? current = null;
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            if (line.StartsWith("## ", StringComparison.Ordinal))
+            {
+                var name = line[3..].Trim();
+                if (!sections.TryGetValue(name, out current))
+                {
+                    current = new StringBuilder();
+                    sections[name] = current;
+                }
+                continue;
+            }
+            if (current is not null)
+                current.AppendLine(line);
+        }
+        return sections.ToDictionary(
+            section => section.Key,
+            section => section.Value.ToString().Trim(),
+            StringComparer.OrdinalIgnoreCase
+        );
+    }
+
+    private static string Section(IReadOnlyDictionary<string, string> sections, string name) =>
+        sections.TryGetValue(name, out var content) ? content : "";
 
     private static string ParseScalar(string value, string path, string key)
     {

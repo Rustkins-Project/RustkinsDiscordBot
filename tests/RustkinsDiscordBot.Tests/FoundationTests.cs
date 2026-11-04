@@ -184,7 +184,7 @@ public sealed class FoundationTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/ready")).StatusCode);
         using var secondScope = fixture.Factory.Services.CreateScope();
         var secondDb = secondScope.ServiceProvider.GetRequiredService<BotDbContext>();
-        Assert.Equal(9, (await secondDb.Database.GetAppliedMigrationsAsync()).Count());
+        Assert.Equal(10, (await secondDb.Database.GetAppliedMigrationsAsync()).Count());
     }
 
     [Fact]
