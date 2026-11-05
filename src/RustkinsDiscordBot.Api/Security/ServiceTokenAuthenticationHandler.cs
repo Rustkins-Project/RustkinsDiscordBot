@@ -39,7 +39,10 @@ public sealed class ServiceTokenAuthenticationHandler(
         var expected = SHA256.HashData(Encoding.UTF8.GetBytes(internalApi.Value.ServiceToken));
         var claims = new List<Claim>();
         if (CryptographicOperations.FixedTimeEquals(supplied, expected))
+        {
             claims.Add(new Claim(ClaimTypes.NameIdentifier, "internal-service"));
+            claims.Add(new Claim(SecurityClaims.CredentialKind, SecurityClaims.ServiceCredential));
+        }
         else
         {
             foreach (var client in internalApi.Value.Clients)
@@ -50,7 +53,9 @@ public sealed class ServiceTokenAuthenticationHandler(
                 if (team.FindDiscordId(client.GitHubLogin) is null)
                     break;
                 claims.Add(new Claim(ClaimTypes.NameIdentifier, client.GitHubLogin));
-                claims.Add(new Claim("ai_client", "true"));
+                claims.Add(
+                    new Claim(SecurityClaims.CredentialKind, SecurityClaims.AiClientCredential)
+                );
                 break;
             }
         }
