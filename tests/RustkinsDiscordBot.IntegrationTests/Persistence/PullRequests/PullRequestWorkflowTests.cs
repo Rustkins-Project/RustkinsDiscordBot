@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
@@ -17,7 +16,7 @@ public sealed class PullRequestWorkflowTests
     [Fact]
     public async Task Delivery_DuplicateIsIgnoredAndPendingSurvivesNewContext()
     {
-        await using var database = new TestDatabase();
+        await using var database = new SqliteTestDatabase("pr");
         await database.MigrateAsync();
         var delivery = Guid.NewGuid();
         await using (var db = database.CreateContext())
@@ -38,7 +37,7 @@ public sealed class PullRequestWorkflowTests
     [Fact]
     public async Task Synchronize_UpdatesSameMessageAndPreservesReminderCounters()
     {
-        await using var database = new TestDatabase();
+        await using var database = new SqliteTestDatabase("pr");
         await database.MigrateAsync();
         await using var db = database.CreateContext();
         var store = new SqlitePullRequestStore(db);
@@ -73,7 +72,7 @@ public sealed class PullRequestWorkflowTests
     [Fact]
     public async Task Reminder_OnlyOpenRequestedReviewAndRetriesDurably()
     {
-        await using var database = new TestDatabase();
+        await using var database = new SqliteTestDatabase("pr");
         await database.MigrateAsync();
         await using var db = database.CreateContext();
         var store = new SqlitePullRequestStore(db);
@@ -116,7 +115,7 @@ public sealed class PullRequestWorkflowTests
     [Fact]
     public async Task Reminder_TeamReviewRequestIsActionable()
     {
-        await using var database = new TestDatabase();
+        await using var database = new SqliteTestDatabase("pr");
         await database.MigrateAsync();
         await using var db = database.CreateContext();
         var store = new SqlitePullRequestStore(db);
@@ -214,34 +213,6 @@ public sealed class PullRequestWorkflowTests
         {
             Reminders.Add(mentions);
             return Task.CompletedTask;
-        }
-    }
-
-    private sealed class TestDatabase : IAsyncDisposable
-    {
-        private readonly string _path = Path.Combine(
-            Path.GetTempPath(),
-            $"rustkins-pr-{Guid.NewGuid():N}.db"
-        );
-
-        public BotDbContext CreateContext() =>
-            new(
-                new DbContextOptionsBuilder<BotDbContext>()
-                    .UseSqlite($"Data Source={_path}")
-                    .Options
-            );
-
-        public async Task MigrateAsync()
-        {
-            await using var db = CreateContext();
-            await db.Database.MigrateAsync();
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            SqliteConnection.ClearAllPools();
-            File.Delete(_path);
-            return ValueTask.CompletedTask;
         }
     }
 }

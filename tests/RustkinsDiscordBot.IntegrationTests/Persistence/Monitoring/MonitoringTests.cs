@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Api.Monitoring;
 using RustkinsDiscordBot.Application.Monitoring;
@@ -240,7 +239,7 @@ public sealed class MonitoringTests
         public BotDbContext Context() =>
             new(
                 new DbContextOptionsBuilder<BotDbContext>()
-                    .UseSqlite($"Data Source={_path}")
+                    .UseSqlite($"Data Source={_path};Pooling=False")
                     .Options
             );
 
@@ -300,7 +299,6 @@ public sealed class MonitoringTests
 
         public void Dispose()
         {
-            SqliteConnection.ClearAllPools();
             File.Delete(_path);
         }
     }

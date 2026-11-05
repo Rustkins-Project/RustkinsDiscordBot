@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.Operations;
 using RustkinsDiscordBot.Infrastructure;
@@ -13,7 +12,7 @@ public sealed class DurableQueueOperationsTests
     [Fact]
     public async Task StatusesExposeFailedBacklogsAndRequeueIsIdempotentForEveryQueue()
     {
-        using var database = new Database();
+        using var database = new SqliteTestDatabase("operations");
         await database.MigrateAsync();
         var failedAt = new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero);
         await using (var seed = database.Context())
@@ -108,7 +107,7 @@ public sealed class DurableQueueOperationsTests
     [Fact]
     public async Task SuccessfulCompletionUpdatesTheQueueCheckpoint()
     {
-        using var database = new Database();
+        using var database = new SqliteTestDatabase("operations");
         await database.MigrateAsync();
         var id = Guid.NewGuid();
         await using (var seed = database.Context())
@@ -138,7 +137,7 @@ public sealed class DurableQueueOperationsTests
     [Fact]
     public async Task FifthFailureSignalsTheDeadLetterTransition()
     {
-        using var database = new Database();
+        using var database = new SqliteTestDatabase("operations");
         await database.MigrateAsync();
         var id = Guid.NewGuid();
         await using var db = database.Context();
@@ -165,7 +164,7 @@ public sealed class DurableQueueOperationsTests
     [Fact]
     public async Task DeterministicFailureMovesDirectlyToDeadLetter()
     {
-        using var database = new Database();
+        using var database = new SqliteTestDatabase("operations");
         await database.MigrateAsync();
         var id = Guid.NewGuid();
         await using var db = database.Context();
@@ -199,7 +198,7 @@ public sealed class DurableQueueOperationsTests
     [Fact]
     public async Task TransientFailureHonorsRetryNotBefore()
     {
-        using var database = new Database();
+        using var database = new SqliteTestDatabase("operations");
         await database.MigrateAsync();
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
@@ -244,31 +243,4 @@ public sealed class DurableQueueOperationsTests
             AnswerNoticeError = answerNoticeState == "failed" ? "DiscordException" : null,
             NextAnswerNoticeAttemptAt = failedAt,
         };
-
-    private sealed class Database : IDisposable
-    {
-        private readonly string _path = Path.Combine(
-            Path.GetTempPath(),
-            $"rustkins-operations-{Guid.NewGuid():N}.db"
-        );
-
-        public BotDbContext Context() =>
-            new(
-                new DbContextOptionsBuilder<BotDbContext>()
-                    .UseSqlite($"Data Source={_path}")
-                    .Options
-            );
-
-        public async Task MigrateAsync()
-        {
-            await using var db = Context();
-            await db.Database.MigrateAsync();
-        }
-
-        public void Dispose()
-        {
-            SqliteConnection.ClearAllPools();
-            File.Delete(_path);
-        }
-    }
 }

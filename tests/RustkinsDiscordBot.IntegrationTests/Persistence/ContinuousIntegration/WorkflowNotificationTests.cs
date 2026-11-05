@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Api.ContinuousIntegration;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
@@ -163,7 +162,7 @@ public sealed class WorkflowNotificationTests
         public BotDbContext Context() =>
             new(
                 new DbContextOptionsBuilder<BotDbContext>()
-                    .UseSqlite($"Data Source={_path}")
+                    .UseSqlite($"Data Source={_path};Pooling=False")
                     .Options
             );
 
@@ -199,7 +198,6 @@ public sealed class WorkflowNotificationTests
 
         public void Dispose()
         {
-            SqliteConnection.ClearAllPools();
             File.Delete(_path);
         }
     }

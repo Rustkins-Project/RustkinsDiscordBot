@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
@@ -13,7 +12,7 @@ public sealed class RetentionTests
     [Fact]
     public async Task Cleanup_UsesConfiguredPeriodsAndPreservesPendingWorkAndActiveAlerts()
     {
-        await using var database = new Database();
+        await using var database = new SqliteTestDatabase("retention");
         await database.MigrateAsync();
         var pendingDeliveryId = Guid.NewGuid();
         await using (var db = database.Context())
@@ -166,7 +165,7 @@ public sealed class RetentionTests
     [Fact]
     public async Task Questions_AreDeletedOnlyWhenConfiguredAndNoNoticeIsPending()
     {
-        await using var database = new Database();
+        await using var database = new SqliteTestDatabase("retention");
         await database.MigrateAsync();
         var answeredId = Guid.NewGuid();
         var pendingId = Guid.NewGuid();
@@ -233,7 +232,7 @@ public sealed class RetentionTests
     [Fact]
     public async Task LongerConfiguredPeriods_KeepHistoryPastDefaultCutoffs()
     {
-        await using var database = new Database();
+        await using var database = new SqliteTestDatabase("retention");
         await database.MigrateAsync();
         await using (var db = database.Context())
         {
@@ -301,32 +300,4 @@ public sealed class RetentionTests
             Episode = 1,
             CreatedAt = Now.AddDays(-31),
         };
-
-    private sealed class Database : IAsyncDisposable
-    {
-        private readonly string _path = Path.Combine(
-            Path.GetTempPath(),
-            $"rustkins-retention-{Guid.NewGuid():N}.db"
-        );
-
-        public BotDbContext Context() =>
-            new(
-                new DbContextOptionsBuilder<BotDbContext>()
-                    .UseSqlite($"Data Source={_path}")
-                    .Options
-            );
-
-        public async Task MigrateAsync()
-        {
-            await using var db = Context();
-            await db.Database.MigrateAsync();
-        }
-
-        public ValueTask DisposeAsync()
-        {
-            SqliteConnection.ClearAllPools();
-            File.Delete(_path);
-            return ValueTask.CompletedTask;
-        }
-    }
 }

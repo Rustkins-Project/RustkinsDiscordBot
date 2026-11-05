@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Application.Questions.Contracts;
@@ -16,7 +15,7 @@ public sealed class QuestionWorkflowTests
     public async Task Workflow_UsesInjectedTimeForCreatedAndValidatedInstants()
     {
         var path = Path.Combine(Path.GetTempPath(), $"rustkins-time-{Guid.NewGuid():N}.db");
-        var connection = $"Data Source={path}";
+        var connection = $"Data Source={path};Pooling=False";
         var expected = new DateTimeOffset(2026, 11, 3, 14, 30, 0, TimeSpan.Zero);
         var timeProvider = new FixedTimeProvider(expected);
         try
@@ -49,7 +48,6 @@ public sealed class QuestionWorkflowTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             File.Delete(path);
         }
     }
@@ -58,7 +56,7 @@ public sealed class QuestionWorkflowTests
     public async Task PendingPublicationAndAnswerNotice_ResumeAcrossContexts()
     {
         var path = Path.Combine(Path.GetTempPath(), $"rustkins-question-{Guid.NewGuid():N}.db");
-        var connection = $"Data Source={path}";
+        var connection = $"Data Source={path};Pooling=False";
         var messages = new FakeMessages();
         try
         {
@@ -139,7 +137,6 @@ public sealed class QuestionWorkflowTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
             File.Delete(path);
         }
     }

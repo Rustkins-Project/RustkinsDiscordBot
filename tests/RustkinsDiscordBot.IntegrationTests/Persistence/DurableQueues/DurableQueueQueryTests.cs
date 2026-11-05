@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -13,7 +12,7 @@ public sealed class DurableQueueQueryTests
     [Fact]
     public async Task PullRequestQueue_FiltersOrdersAndLimitsDueRows()
     {
-        using var database = new Database();
+        using var database = new SqliteTestDatabase("queues");
         await database.MigrateAsync();
         var now = new DateTimeOffset(2026, 11, 3, 12, 0, 0, TimeSpan.Zero);
         var due = Enumerable
@@ -40,7 +39,7 @@ public sealed class DurableQueueQueryTests
     [Fact]
     public async Task QueuePlans_UseCompositeStateAndDeadlineIndexes()
     {
-        using var database = new Database();
+        using var database = new SqliteTestDatabase("queues");
         await database.MigrateAsync();
         await using var db = database.Context();
         await db.Database.OpenConnectionAsync();
@@ -100,7 +99,7 @@ public sealed class DurableQueueQueryTests
     [Fact]
     public async Task Migration_PreservesExistingTextDeadlinesAsEpochValues()
     {
-        using var database = new Database();
+        using var database = new SqliteTestDatabase("queues");
         await using (var old = database.Context())
         {
             await old.GetService<IMigrator>().MigrateAsync("20261101200538_RetentionAndAudit");
@@ -142,31 +141,4 @@ public sealed class DurableQueueQueryTests
             ReceivedAt = deadline,
             NextAttemptAt = deadline,
         };
-
-    private sealed class Database : IDisposable
-    {
-        private readonly string _path = Path.Combine(
-            Path.GetTempPath(),
-            $"rustkins-queues-{Guid.NewGuid():N}.db"
-        );
-
-        public BotDbContext Context() =>
-            new(
-                new DbContextOptionsBuilder<BotDbContext>()
-                    .UseSqlite($"Data Source={_path}")
-                    .Options
-            );
-
-        public async Task MigrateAsync()
-        {
-            await using var db = Context();
-            await db.Database.MigrateAsync();
-        }
-
-        public void Dispose()
-        {
-            SqliteConnection.ClearAllPools();
-            File.Delete(_path);
-        }
-    }
 }
