@@ -36,7 +36,7 @@ public sealed class DiscordActivitySummaryFormatterTests
         var embed = Assert.Single(page.Embeds);
         var fields = embed.Fields?.ToArray() ?? [];
 
-        Assert.Contains("Rapport IA", page.Content);
+        Assert.Contains("Compte rendu", page.Content);
         Assert.Contains("03/11/2026 à 09:00 au 04/11/2026 à 09:00", page.Content);
         Assert.Contains("@\u200beveryone", page.Content);
         Assert.DoesNotContain("✅", page.Content);

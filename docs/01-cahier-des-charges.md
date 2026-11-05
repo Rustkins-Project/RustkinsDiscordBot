@@ -431,7 +431,7 @@ Valider les paramètres au démarrage. Ne pas afficher de secrets dans les journ
 
 ### Point d'activité et rapport IA
 - Le point quotidien publie d'abord la liste factuelle des activités attendues, sans dépendre d'Ollama.
-- Le message suivant est explicitement présenté comme un **rapport IA** et couvre exactement la même période.
+- Le compte rendu suivant utilise la synthèse IA et couvre exactement la même période, sans imposer de mention technique dans son libellé Discord.
 - Seules les fiches mises à jour pendant la période alimentent le modèle ; aucune conversation Discord ni aucun log GitHub Actions n'est envoyé.
 - Chaque profil apparaît avec les quatre rubriques attendues, y compris lorsqu'aucune fiche n'a été mise à jour.
 - Une rubrique IA invalide utilise le bilan déterministe ; une indisponibilité d'Ollama déclenche un retry sans dupliquer la liste factuelle.

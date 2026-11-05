@@ -67,8 +67,8 @@ public sealed class DiscordActivitySummaryMessages(
         );
         var heading =
             summary.PeriodStart is { } start && summary.PeriodEnd is { } end
-                ? $"**Rapport IA du {start:dd/MM/yyyy à HH:mm} au {end:dd/MM/yyyy à HH:mm} (heure locale)**"
-                : $"**Rapport IA de la journée du {date}**";
+                ? $"**Compte rendu du {start:dd/MM/yyyy à HH:mm} au {end:dd/MM/yyyy à HH:mm} (heure locale)**"
+                : $"**Compte rendu de la journée du {date}**";
         if (summary.Members.Count == 0)
             return [new ActivitySummaryPage($"{heading}\n{summary.Overview}", [])];
 
