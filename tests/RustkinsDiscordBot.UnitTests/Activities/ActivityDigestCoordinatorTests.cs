@@ -20,7 +20,7 @@ public sealed class ActivityDigestCoordinatorTests
         var messages = new Messages();
 
         await Coordinator(source, store, messages)
-            .PublishAsync(
+            .PublishDigestAsync(
                 new DateOnly(2026, 11, 4),
                 Now,
                 Now.AddHours(-8),
@@ -52,7 +52,7 @@ public sealed class ActivityDigestCoordinatorTests
         var store = new Store();
 
         await Coordinator(source, store, new Messages())
-            .PublishAsync(
+            .PublishDigestAsync(
                 new DateOnly(2026, 11, 5),
                 now,
                 markerSince,
@@ -80,7 +80,7 @@ public sealed class ActivityDigestCoordinatorTests
         var coordinator = Coordinator(source, store, messages);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            coordinator.PublishAsync(
+            coordinator.PublishDigestAsync(
                 new DateOnly(2026, 11, 4),
                 Now,
                 Now.AddHours(-8),
@@ -89,7 +89,7 @@ public sealed class ActivityDigestCoordinatorTests
             )
         );
         source.Values = [Activity("changed", "Timothy", "completed", Now)];
-        await coordinator.PublishAsync(
+        await coordinator.PublishDigestAsync(
             new DateOnly(2026, 11, 4),
             Now.AddHours(1),
             Now.AddHours(-8),
@@ -105,7 +105,7 @@ public sealed class ActivityDigestCoordinatorTests
         var afterRestartSource = new Activities(source.Values);
         var afterRestartMessages = new Messages();
         await Coordinator(afterRestartSource, store, afterRestartMessages)
-            .PublishAsync(
+            .PublishDigestAsync(
                 new DateOnly(2026, 11, 4),
                 Now.AddHours(2),
                 Now.AddHours(-8),
@@ -125,26 +125,22 @@ public sealed class ActivityDigestCoordinatorTests
         var summaryMessages = new SummaryMessages { FailuresRemaining = 1 };
         var coordinator = Coordinator(source, store, new Messages(), summarizer, summaryMessages);
 
+        var reportDate = new DateOnly(2026, 11, 4);
+        await coordinator.PublishDigestAsync(
+            reportDate,
+            Now,
+            Now.AddHours(-8),
+            TimeSpan.FromHours(24),
+            default
+        );
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            coordinator.PublishAsync(
-                new DateOnly(2026, 11, 4),
-                Now,
-                Now.AddHours(-8),
-                TimeSpan.FromHours(24),
-                default
-            )
+            coordinator.PublishSummaryAsync(reportDate, default)
         );
         Assert.True(store.Value?.Published);
         Assert.NotNull(store.Value?.Summary);
         Assert.False(store.Value?.SummaryPublished);
 
-        await coordinator.PublishAsync(
-            new DateOnly(2026, 11, 4),
-            Now.AddMinutes(15),
-            Now.AddHours(-8),
-            TimeSpan.FromHours(24),
-            default
-        );
+        await coordinator.PublishSummaryAsync(reportDate, default);
 
         Assert.Equal(1, summarizer.Calls);
         Assert.Equal(2, summaryMessages.Summaries.Count);
@@ -208,6 +204,31 @@ public sealed class ActivityDigestCoordinatorTests
     private sealed class Store : IActivityDigestStore
     {
         public StoredActivityDigest? Value { get; private set; }
+
+        public Task<ActivityDigestStage?> GetDueStageAsync(
+            DateOnly reportDate,
+            DateTimeOffset now,
+            bool summaryEnabled,
+            CancellationToken cancellationToken
+        ) => Task.FromResult<ActivityDigestStage?>(null);
+
+        public Task StartAttemptAsync(
+            DateOnly reportDate,
+            ActivityDigestStage stage,
+            DateTimeOffset now,
+            CancellationToken cancellationToken
+        ) => Task.CompletedTask;
+
+        public Task<bool> FailAttemptAsync(
+            DateOnly reportDate,
+            ActivityDigestStage stage,
+            DateTimeOffset now,
+            TimeSpan retryDelay,
+            string error,
+            bool retryable,
+            DateTimeOffset? retryNotBefore,
+            CancellationToken cancellationToken
+        ) => Task.FromResult(false);
 
         public Task<StoredActivityDigest?> GetAsync(
             DateOnly reportDate,

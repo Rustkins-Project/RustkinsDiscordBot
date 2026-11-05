@@ -76,6 +76,30 @@ public sealed class DurableQueueOperationsTests
                     NextAttemptAt = failedAt,
                 }
             );
+            seed.ActivityDigests.AddRange(
+                new ActivityDigestRow
+                {
+                    ReportDate = "2026-11-03",
+                    PayloadJson = "{}",
+                    CreatedAt = failedAt,
+                    PublicationState = "failed",
+                    PublicationAttempts = 5,
+                    PublicationLastAttemptedAt = failedAt,
+                    PublicationError = "github_http_403",
+                },
+                new ActivityDigestRow
+                {
+                    ReportDate = "2026-11-02",
+                    PayloadJson = "{}",
+                    CreatedAt = failedAt.AddDays(-1),
+                    PublishedAt = failedAt.AddDays(-1),
+                    PublicationState = "completed",
+                    SummaryState = "failed",
+                    SummaryAttempts = 1,
+                    SummaryLastAttemptedAt = failedAt,
+                    SummaryError = "invalid_operation",
+                }
+            );
             await seed.SaveChangesAsync();
         }
 
@@ -84,6 +108,18 @@ public sealed class DurableQueueOperationsTests
         var statuses = await operations.GetStatusesAsync(default);
         Assert.Equal(DurableQueueNames.All.Count, statuses.Count);
         Assert.All(statuses, status => Assert.Equal(1, status.Failed));
+        var digestStatus = Assert.Single(
+            statuses,
+            status => status.Name == DurableQueueNames.ActivityDigestPublications
+        );
+        Assert.Equal(failedAt, digestStatus.LastAttemptedAt);
+        Assert.Equal("github_http_403", digestStatus.LastError);
+        var summaryStatus = Assert.Single(
+            statuses,
+            status => status.Name == DurableQueueNames.ActivitySummaryPublications
+        );
+        Assert.Equal(failedAt, summaryStatus.LastAttemptedAt);
+        Assert.Equal("invalid_operation", summaryStatus.LastError);
 
         var requeuedAt = failedAt.AddHours(1);
         foreach (var queue in DurableQueueNames.All)

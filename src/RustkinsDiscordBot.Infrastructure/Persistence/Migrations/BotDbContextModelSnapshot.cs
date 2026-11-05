@@ -29,16 +29,52 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("PublicationAttempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PublicationError")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("PublicationLastAttemptedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("PublicationNextAttemptAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PublicationState")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SummaryAttempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SummaryError")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SummaryJson")
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("SummaryLastAttemptedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("SummaryNextAttemptAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTimeOffset?>("SummaryPublishedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SummaryState")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.HasKey("ReportDate");
+
+                    b.HasIndex("PublicationState", "PublicationNextAttemptAt");
+
+                    b.HasIndex("SummaryState", "SummaryNextAttemptAt");
 
                     b.ToTable("ActivityDigests");
                 });

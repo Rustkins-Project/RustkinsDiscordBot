@@ -99,6 +99,8 @@ public sealed class SqliteDurableQueueOperations(BotDbContext db) : IDurableQueu
                 checkpoints,
                 cancellationToken
             ),
+            await ActivityStatusAsync(false, cancellationToken),
+            await ActivityStatusAsync(true, cancellationToken),
         ];
     }
 
@@ -197,8 +199,116 @@ public sealed class SqliteDurableQueueOperations(BotDbContext db) : IDurableQueu
                             .SetProperty(row => row.LastError, (string?)null),
                     cancellationToken
                 ),
+            DurableQueueNames.ActivityDigestPublications => db
+                .ActivityDigests.Where(row =>
+                    row.PublicationState == DurableQueueState.Failed.ToValue()
+                )
+                .ExecuteUpdateAsync(
+                    setters =>
+                        setters
+                            .SetProperty(
+                                row => row.PublicationState,
+                                DurableQueueState.Pending.ToValue()
+                            )
+                            .SetProperty(row => row.PublicationAttempts, 0)
+                            .SetProperty(row => row.PublicationNextAttemptAt, now)
+                            .SetProperty(row => row.PublicationError, (string?)null),
+                    cancellationToken
+                ),
+            DurableQueueNames.ActivitySummaryPublications => db
+                .ActivityDigests.Where(row =>
+                    row.SummaryState == DurableQueueState.Failed.ToValue()
+                )
+                .ExecuteUpdateAsync(
+                    setters =>
+                        setters
+                            .SetProperty(
+                                row => row.SummaryState,
+                                DurableQueueState.Pending.ToValue()
+                            )
+                            .SetProperty(row => row.SummaryAttempts, 0)
+                            .SetProperty(row => row.SummaryNextAttemptAt, now)
+                            .SetProperty(row => row.SummaryError, (string?)null),
+                    cancellationToken
+                ),
             _ => throw new ArgumentOutOfRangeException(nameof(queue), queue, "Unknown queue."),
         };
+
+    private async Task<DurableQueueStatus> ActivityStatusAsync(
+        bool summary,
+        CancellationToken cancellationToken
+    )
+    {
+        var name = summary
+            ? DurableQueueNames.ActivitySummaryPublications
+            : DurableQueueNames.ActivityDigestPublications;
+        if (summary)
+        {
+            var pendingRows = db.ActivityDigests.Where(row =>
+                row.SummaryState == DurableQueueState.Pending.ToValue()
+            );
+            var lastAttempt = await db
+                .ActivityDigests.AsNoTracking()
+                .Where(row => row.SummaryLastAttemptedAt != null)
+                .OrderByDescending(row => row.SummaryLastAttemptedAt)
+                .Select(row => new { row.SummaryLastAttemptedAt, row.SummaryError })
+                .FirstOrDefaultAsync(cancellationToken);
+            return new DurableQueueStatus(
+                name,
+                await pendingRows.CountAsync(cancellationToken),
+                await db.ActivityDigests.CountAsync(
+                    row => row.SummaryState == DurableQueueState.Failed.ToValue(),
+                    cancellationToken
+                ),
+                await pendingRows
+                    .Where(row => row.SummaryNextAttemptAt != null)
+                    .OrderBy(row => row.SummaryNextAttemptAt)
+                    .Select(row => row.SummaryNextAttemptAt)
+                    .FirstOrDefaultAsync(cancellationToken),
+                await db
+                    .ActivityDigests.AsNoTracking()
+                    .Where(row => row.SummaryPublishedAt != null)
+                    .OrderByDescending(row => row.ReportDate)
+                    .Select(row => row.SummaryPublishedAt)
+                    .FirstOrDefaultAsync(cancellationToken),
+                lastAttempt?.SummaryLastAttemptedAt,
+                lastAttempt?.SummaryError
+            );
+        }
+        else
+        {
+            var pendingRows = db.ActivityDigests.Where(row =>
+                row.PublicationState == DurableQueueState.Pending.ToValue()
+            );
+            var lastAttempt = await db
+                .ActivityDigests.AsNoTracking()
+                .Where(row => row.PublicationLastAttemptedAt != null)
+                .OrderByDescending(row => row.PublicationLastAttemptedAt)
+                .Select(row => new { row.PublicationLastAttemptedAt, row.PublicationError })
+                .FirstOrDefaultAsync(cancellationToken);
+            return new DurableQueueStatus(
+                name,
+                await pendingRows.CountAsync(cancellationToken),
+                await db.ActivityDigests.CountAsync(
+                    row => row.PublicationState == DurableQueueState.Failed.ToValue(),
+                    cancellationToken
+                ),
+                await pendingRows
+                    .Where(row => row.PublicationNextAttemptAt != null)
+                    .OrderBy(row => row.PublicationNextAttemptAt)
+                    .Select(row => row.PublicationNextAttemptAt)
+                    .FirstOrDefaultAsync(cancellationToken),
+                await db
+                    .ActivityDigests.AsNoTracking()
+                    .Where(row => row.PublishedAt != null)
+                    .OrderByDescending(row => row.ReportDate)
+                    .Select(row => row.PublishedAt)
+                    .FirstOrDefaultAsync(cancellationToken),
+                lastAttempt?.PublicationLastAttemptedAt,
+                lastAttempt?.PublicationError
+            );
+        }
+    }
 
     private static async Task<DurableQueueStatus> StatusAsync(
         string name,

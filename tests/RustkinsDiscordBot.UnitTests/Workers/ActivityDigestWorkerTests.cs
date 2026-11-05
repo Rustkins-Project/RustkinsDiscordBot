@@ -27,7 +27,7 @@ public sealed class ActivityDigestWorkerTests
             new DisabledActivityDigestSummarizer(),
             new SummaryMessages()
         );
-        using var context = new WorkerTestContext(coordinator);
+        using var context = new WorkerTestContext(coordinator, store);
         var worker = new ActivityDigestWorker(
             context.Scopes,
             Options.Create(
@@ -62,12 +62,44 @@ public sealed class ActivityDigestWorkerTests
         Assert.True(store.Value?.Published);
     }
 
+    [Fact]
+    public async Task ProcessAsync_PersistsTheClassifiedFailureForTheDueStage()
+    {
+        var store = new Store();
+        var coordinator = new ActivityDigestCoordinator(
+            new FailingSource(),
+            store,
+            new Messages(),
+            new DisabledActivityDigestSummarizer(),
+            new SummaryMessages()
+        );
+        using var context = new WorkerTestContext(coordinator, store);
+        var worker = new ActivityDigestWorker(
+            context.Scopes,
+            Options.Create(new ActivityDigestOptions { TimeZoneId = "Europe/Paris", Hour = 9 }),
+            TestLogger<ActivityDigestWorker>.Instance,
+            new FixedTimeProvider(Now)
+        );
+
+        await worker.ProcessAsync(default);
+
+        Assert.Equal(ActivityDigestStage.Publication, store.FailedStage);
+        Assert.Equal("invalid_operation", store.LastError);
+        Assert.False(store.LastFailureRetryable);
+    }
+
     private sealed class Source : IProjectActivitySource
     {
         public Task<IReadOnlyList<ProjectActivity>> GetAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ProjectActivity>>([
                 new ProjectActivity("1", "alice", "Work", "feature", "in_progress", Now),
             ]);
+    }
+
+    private sealed class FailingSource : IProjectActivitySource
+    {
+        public Task<IReadOnlyList<ProjectActivity>> GetAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Invalid activity frontmatter");
     }
 
     private sealed class Messages : IActivityDigestMessages
@@ -88,6 +120,43 @@ public sealed class ActivityDigestWorkerTests
     private sealed class Store : IActivityDigestStore
     {
         public StoredActivityDigest? Value { get; private set; }
+        public ActivityDigestStage? FailedStage { get; private set; }
+        public string? LastError { get; private set; }
+        public bool? LastFailureRetryable { get; private set; }
+
+        public Task<ActivityDigestStage?> GetDueStageAsync(
+            DateOnly reportDate,
+            DateTimeOffset now,
+            bool summaryEnabled,
+            CancellationToken cancellationToken
+        ) =>
+            Task.FromResult<ActivityDigestStage?>(
+                Value?.Published == true ? null : ActivityDigestStage.Publication
+            );
+
+        public Task StartAttemptAsync(
+            DateOnly reportDate,
+            ActivityDigestStage stage,
+            DateTimeOffset now,
+            CancellationToken cancellationToken
+        ) => Task.CompletedTask;
+
+        public Task<bool> FailAttemptAsync(
+            DateOnly reportDate,
+            ActivityDigestStage stage,
+            DateTimeOffset now,
+            TimeSpan retryDelay,
+            string error,
+            bool retryable,
+            DateTimeOffset? retryNotBefore,
+            CancellationToken cancellationToken
+        )
+        {
+            FailedStage = stage;
+            LastError = error;
+            LastFailureRetryable = retryable;
+            return Task.FromResult(!retryable);
+        }
 
         public Task<StoredActivityDigest?> GetAsync(
             DateOnly reportDate,

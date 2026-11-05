@@ -4,6 +4,31 @@ namespace RustkinsDiscordBot.Application.Activities.Contracts;
 
 public interface IActivityDigestStore
 {
+    Task<ActivityDigestStage?> GetDueStageAsync(
+        DateOnly reportDate,
+        DateTimeOffset now,
+        bool summaryEnabled,
+        CancellationToken cancellationToken
+    );
+
+    Task StartAttemptAsync(
+        DateOnly reportDate,
+        ActivityDigestStage stage,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    );
+
+    Task<bool> FailAttemptAsync(
+        DateOnly reportDate,
+        ActivityDigestStage stage,
+        DateTimeOffset now,
+        TimeSpan retryDelay,
+        string error,
+        bool retryable,
+        DateTimeOffset? retryNotBefore,
+        CancellationToken cancellationToken
+    );
+
     Task<StoredActivityDigest?> GetAsync(DateOnly reportDate, CancellationToken cancellationToken);
 
     Task<StoredActivityDigest> CreateAsync(

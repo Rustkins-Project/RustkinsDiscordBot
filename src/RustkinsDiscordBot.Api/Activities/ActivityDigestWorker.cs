@@ -1,6 +1,9 @@
 using Microsoft.Extensions.Options;
+using RustkinsDiscordBot.Api.Reliability;
 using RustkinsDiscordBot.Application.Activities;
 using RustkinsDiscordBot.Application.Activities.Configuration;
+using RustkinsDiscordBot.Application.Activities.Contracts;
+using RustkinsDiscordBot.Application.Activities.Models;
 
 namespace RustkinsDiscordBot.Api.Activities;
 
@@ -13,27 +16,14 @@ public sealed class ActivityDigestWorker(
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var timeZone = TimeZoneInfo.FindSystemTimeZoneById(options.Value.TimeZoneId);
-        var localTime = new TimeOnly(options.Value.Hour, options.Value.Minute);
-        DateOnly? lastSuccessfulDate = null;
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1), timeProvider);
         try
         {
-            while (!stoppingToken.IsCancellationRequested)
+            do
             {
-                var now = timeProvider.GetUtcNow();
-                var localNow = TimeZoneInfo.ConvertTime(now, timeZone);
-                var localDate = DateOnly.FromDateTime(localNow.DateTime);
-                var due = TimeOnly.FromDateTime(localNow.DateTime) >= localTime;
-                if (!due || lastSuccessfulDate == localDate)
-                {
-                    var next = DailyActivitySchedule.Next(now, localTime, timeZone);
-                    await Task.Delay(next - now, timeProvider, stoppingToken);
-                    continue;
-                }
                 try
                 {
                     await ProcessAsync(stoppingToken);
-                    lastSuccessfulDate = localDate;
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -41,14 +31,9 @@ public sealed class ActivityDigestWorker(
                 }
                 catch (Exception exception)
                 {
-                    logger.LogError(exception, "Daily activity digest publication failed");
-                    await Task.Delay(
-                        TimeSpan.FromMinutes(options.Value.RetryMinutes),
-                        timeProvider,
-                        stoppingToken
-                    );
+                    logger.LogError(exception, "Daily activity digest worker cycle failed");
                 }
-            }
+            } while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }
@@ -58,9 +43,12 @@ public sealed class ActivityDigestWorker(
         var configuration = options.Value;
         var now = timeProvider.GetUtcNow();
         var timeZone = TimeZoneInfo.FindSystemTimeZoneById(configuration.TimeZoneId);
-        var localDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, timeZone).DateTime);
-        var markerSince = DailyActivitySchedule.StartOfDay(localDate, timeZone);
+        var localNow = TimeZoneInfo.ConvertTime(now, timeZone);
         var publicationTime = new TimeOnly(configuration.Hour, configuration.Minute);
+        if (TimeOnly.FromDateTime(localNow.DateTime) < publicationTime)
+            return;
+        var localDate = DateOnly.FromDateTime(localNow.DateTime);
+        var markerSince = DailyActivitySchedule.StartOfDay(localDate, timeZone);
         var windowEnd = DailyActivitySchedule.AtLocalTime(localDate, publicationTime, timeZone);
         var recentPeriod = TimeSpan.FromHours(configuration.RecentHours);
         var windowStart =
@@ -72,16 +60,63 @@ public sealed class ActivityDigestWorker(
                 )
                 : TimeZoneInfo.ConvertTime(windowEnd.Subtract(recentPeriod), timeZone);
         await using var scope = scopes.CreateAsyncScope();
-        await scope
-            .ServiceProvider.GetRequiredService<ActivityDigestCoordinator>()
-            .PublishAsync(
+        var store = scope.ServiceProvider.GetRequiredService<IActivityDigestStore>();
+        var coordinator = scope.ServiceProvider.GetRequiredService<ActivityDigestCoordinator>();
+        while (
+            await store.GetDueStageAsync(
                 localDate,
                 now,
-                markerSince,
-                recentPeriod,
-                cancellationToken,
-                windowStart,
-                windowEnd
-            );
+                coordinator.SummaryEnabled,
+                cancellationToken
+            )
+                is { } stage
+        )
+        {
+            await store.StartAttemptAsync(localDate, stage, now, cancellationToken);
+            try
+            {
+                if (stage == ActivityDigestStage.Publication)
+                    await coordinator.PublishDigestAsync(
+                        localDate,
+                        now,
+                        markerSince,
+                        recentPeriod,
+                        cancellationToken,
+                        windowStart,
+                        windowEnd
+                    );
+                else
+                    await coordinator.PublishSummaryAsync(localDate, cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                var failure = ProviderFailureClassifier.Classify(exception);
+                var deadLetter = await store.FailAttemptAsync(
+                    localDate,
+                    stage,
+                    now,
+                    TimeSpan.FromMinutes(configuration.RetryMinutes),
+                    failure.ErrorCode,
+                    failure.Retryable,
+                    failure.RetryNotBefore,
+                    cancellationToken
+                );
+                logger.LogWarning(
+                    exception,
+                    "Activity digest {Stage} failed for {ReportDate} ({ErrorCode}, retryable: {Retryable})",
+                    stage,
+                    localDate,
+                    failure.ErrorCode,
+                    failure.Retryable
+                );
+                if (deadLetter)
+                    logger.LogError(
+                        "Activity digest {Stage} for {ReportDate} moved to the dead-letter queue",
+                        stage,
+                        localDate
+                    );
+                break;
+            }
+        }
     }
 }

@@ -108,6 +108,28 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
         modelBuilder.Entity<AuditEventRow>().HasKey(row => row.Id);
         modelBuilder.Entity<DurableQueueCheckpointRow>().HasKey(row => row.Name);
         modelBuilder.Entity<ActivityDigestRow>().HasKey(row => row.ReportDate);
+        ConfigureNullableDeadline(
+            modelBuilder.Entity<ActivityDigestRow>(),
+            row => row.PublicationLastAttemptedAt
+        );
+        ConfigureNullableDeadline(
+            modelBuilder.Entity<ActivityDigestRow>(),
+            row => row.PublicationNextAttemptAt
+        );
+        ConfigureNullableDeadline(
+            modelBuilder.Entity<ActivityDigestRow>(),
+            row => row.SummaryLastAttemptedAt
+        );
+        ConfigureNullableDeadline(
+            modelBuilder.Entity<ActivityDigestRow>(),
+            row => row.SummaryNextAttemptAt
+        );
+        modelBuilder
+            .Entity<ActivityDigestRow>()
+            .HasIndex(row => new { row.PublicationState, row.PublicationNextAttemptAt });
+        modelBuilder
+            .Entity<ActivityDigestRow>()
+            .HasIndex(row => new { row.SummaryState, row.SummaryNextAttemptAt });
         modelBuilder
             .Entity<InfrastructureNotificationRow>()
             .HasIndex(row => new
@@ -130,6 +152,23 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
             .HasConversion(
                 value => value.ToUnixTimeMilliseconds(),
                 value => DateTimeOffset.FromUnixTimeMilliseconds(value)
+            );
+    }
+
+    private static void ConfigureNullableDeadline<TEntity>(
+        Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<TEntity> entity,
+        System.Linq.Expressions.Expression<Func<TEntity, DateTimeOffset?>> deadline
+    )
+        where TEntity : class
+    {
+        entity
+            .Property(deadline)
+            .HasConversion(
+                value => value.HasValue ? value.Value.ToUnixTimeMilliseconds() : (long?)null,
+                value =>
+                    value.HasValue
+                        ? DateTimeOffset.FromUnixTimeMilliseconds(value.Value)
+                        : (DateTimeOffset?)null
             );
     }
 }

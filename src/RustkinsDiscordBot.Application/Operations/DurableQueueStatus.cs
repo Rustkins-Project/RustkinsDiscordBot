@@ -5,5 +5,7 @@ public sealed record DurableQueueStatus(
     int Pending,
     int Failed,
     DateTimeOffset? OldestPendingAt,
-    DateTimeOffset? LastSucceededAt
+    DateTimeOffset? LastSucceededAt,
+    DateTimeOffset? LastAttemptedAt = null,
+    string? LastError = null
 );

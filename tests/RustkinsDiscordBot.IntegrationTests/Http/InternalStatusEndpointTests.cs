@@ -53,6 +53,14 @@ public sealed class InternalStatusEndpointTests
         Assert.Equal("available", status?.Status);
         Assert.Equal(3, status?.TeamMembersConfigured);
         Assert.Equal(DurableQueueNames.All.Count, status?.Queues.Count);
+        Assert.Contains(
+            status!.Queues,
+            queue => queue.Name == DurableQueueNames.ActivityDigestPublications
+        );
+        Assert.Contains(
+            status.Queues,
+            queue => queue.Name == DurableQueueNames.ActivitySummaryPublications
+        );
     }
 
     [Fact]
