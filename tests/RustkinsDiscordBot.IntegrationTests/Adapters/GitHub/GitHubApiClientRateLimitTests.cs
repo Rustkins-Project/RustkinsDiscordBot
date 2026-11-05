@@ -3,7 +3,7 @@ using System.Text;
 using RustkinsDiscordBot.Application.Reliability;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.IntegrationTests;
 
 public sealed class GitHubApiClientRateLimitTests
 {

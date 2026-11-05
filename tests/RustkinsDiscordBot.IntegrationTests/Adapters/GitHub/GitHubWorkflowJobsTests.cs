@@ -8,7 +8,7 @@ using RustkinsDiscordBot.Domain.ContinuousIntegration;
 using RustkinsDiscordBot.Infrastructure.ContinuousIntegration;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.IntegrationTests;
 
 public sealed class GitHubWorkflowJobsTests
 {

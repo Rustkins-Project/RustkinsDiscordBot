@@ -6,7 +6,7 @@ using RustkinsDiscordBot.Application.PullRequests.Models;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 using RustkinsDiscordBot.Infrastructure.PullRequests;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.IntegrationTests;
 
 public sealed class GitHubPullRequestSourceTests
 {

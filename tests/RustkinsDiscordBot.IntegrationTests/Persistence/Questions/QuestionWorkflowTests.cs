@@ -8,7 +8,7 @@ using RustkinsDiscordBot.Domain.Questions;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Questions;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.IntegrationTests;
 
 public sealed class QuestionWorkflowTests
 {

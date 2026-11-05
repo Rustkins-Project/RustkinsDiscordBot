@@ -7,7 +7,7 @@ using RustkinsDiscordBot.Application.Monitoring.Models;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Monitoring;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.IntegrationTests;
 
 public sealed class MonitoringTests
 {

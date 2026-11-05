@@ -6,7 +6,7 @@ using RustkinsDiscordBot.Application.Activities.Configuration;
 using RustkinsDiscordBot.Application.Activities.Models;
 using RustkinsDiscordBot.Infrastructure.Activities;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.IntegrationTests;
 
 public sealed class OllamaActivityDigestSummarizerTests
 {

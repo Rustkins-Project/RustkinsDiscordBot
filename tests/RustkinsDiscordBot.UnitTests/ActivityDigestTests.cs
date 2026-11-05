@@ -12,7 +12,7 @@ using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Activities;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.UnitTests;
 
 public sealed class ActivityDigestTests
 {

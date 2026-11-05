@@ -4,7 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.IntegrationTests;
 
 public sealed class GitHubInstallationTokenProviderTests
 {

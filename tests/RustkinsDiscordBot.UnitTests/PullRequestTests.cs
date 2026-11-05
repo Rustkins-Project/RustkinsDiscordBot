@@ -8,7 +8,7 @@ using RustkinsDiscordBot.Domain.PullRequests;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.PullRequests;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.UnitTests;
 
 public sealed class PullRequestTests
 {

@@ -2,7 +2,7 @@ using System.Text;
 using RustkinsDiscordBot.Api.Questions;
 using RustkinsDiscordBot.Domain.Questions;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.UnitTests;
 
 public sealed class DiscordQuestionMessagesTests
 {

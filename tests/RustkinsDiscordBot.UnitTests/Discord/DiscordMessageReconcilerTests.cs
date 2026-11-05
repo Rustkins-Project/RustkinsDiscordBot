@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using RustkinsDiscordBot.Api;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.UnitTests;
 
 public sealed class DiscordMessageReconcilerTests
 {

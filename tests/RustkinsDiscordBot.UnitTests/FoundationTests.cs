@@ -25,7 +25,7 @@ using RustkinsDiscordBot.Application.Team;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.UnitTests;
 
 public sealed class FoundationTests
 {

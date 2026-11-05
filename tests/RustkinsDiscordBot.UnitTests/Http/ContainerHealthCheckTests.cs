@@ -1,7 +1,7 @@
 using System.Net;
 using RustkinsDiscordBot.Api.Http;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.UnitTests;
 
 public sealed class ContainerHealthCheckTests
 {

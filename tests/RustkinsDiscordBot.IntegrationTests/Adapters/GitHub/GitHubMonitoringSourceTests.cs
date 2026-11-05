@@ -6,7 +6,7 @@ using RustkinsDiscordBot.Application.Reliability;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 using RustkinsDiscordBot.Infrastructure.Monitoring;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.IntegrationTests;
 
 public sealed class GitHubMonitoringSourceTests
 {

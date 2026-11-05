@@ -3,7 +3,7 @@ using NetCord.Rest;
 using RustkinsDiscordBot.Api.Reliability;
 using RustkinsDiscordBot.Application.Reliability;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.UnitTests;
 
 public sealed class ProviderFailureClassifierTests
 {

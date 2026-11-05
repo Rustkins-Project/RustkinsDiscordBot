@@ -2,7 +2,7 @@ using System.Net;
 using NetCord.Rest;
 using RustkinsDiscordBot.Api;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.UnitTests;
 
 public sealed class DiscordReferenceRepairTests
 {

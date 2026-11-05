@@ -1,7 +1,7 @@
 using System.Text;
 using RustkinsDiscordBot.Application.Discord;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.UnitTests;
 
 public sealed class DiscordTextTests
 {

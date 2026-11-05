@@ -6,7 +6,7 @@ using RustkinsDiscordBot.Infrastructure.Operations;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 using RustkinsDiscordBot.Infrastructure.PullRequests;
 
-namespace RustkinsDiscordBot.Tests;
+namespace RustkinsDiscordBot.IntegrationTests;
 
 public sealed class DurableQueueOperationsTests
 {
