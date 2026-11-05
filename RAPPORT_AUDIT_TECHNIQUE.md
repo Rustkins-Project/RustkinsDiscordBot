@@ -1,7 +1,7 @@
 # Audit technique de RustkinsDiscordBot — constats encore ouverts
 
 **Date de la revue :** 5 novembre 2026
-**Révision auditée :** `48f8ff537e06052dd27f0d40e7b5aaec88441a2c` (`fix/separate-service-ai-credentials`)
+**Révision auditée :** `f16e69bc44f1fa6797c9d0c0032488d62eb90734` (`main`)
 **Révision de l'audit précédent :** `8f7706e3447f9c6795fdc53b6fc3092b5c25cf54`
 
 Ce document remplace l'état du 3 novembre 2026. Il ne conserve que les problèmes encore vérifiables dans le code actuel et les nouveaux écarts apparus depuis. Les anciens constats corrigés ont été retirés au lieu d'être conservés comme historique.
@@ -10,13 +10,13 @@ Ce document remplace l'état du 3 novembre 2026. Il ne conserve que les problèm
 
 La majorité des remédiations de l'audit précédent est effective : scans Discord bornés et annulables, références supprimées réparables, files SQLite indexées et interrogées en SQL, dead-letter visible et rejouable, erreurs HTTP homogènes, classification des pannes fournisseur, `TimeProvider`, cache GitHub App partagé, CI durcie et couverture désormais contrôlée.
 
-Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte du fichier SQLite : le dépôt documente une sauvegarde manuelle, mais ne l'automatise ni ne vérifie sa restauration. Quatre constats P2 subsistent autour des purges SQLite, des adaptateurs Discord, de l'exploitation du point d'activité et de la divergence du cahier des charges. La remédiation des chaînes magiques est incomplète et les nouvelles fonctions d'activité en ont réintroduit.
+Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte du fichier SQLite : le dépôt documente une sauvegarde manuelle, mais ne l'automatise ni ne vérifie sa restauration. Trois constats P2 subsistent autour des purges SQLite, des adaptateurs Discord et de l'exploitation du point d'activité. La remédiation des chaînes magiques est incomplète et les nouvelles fonctions d'activité en ont réintroduit.
 
 | Priorité | Signification | Nombre |
 |---|---|---:|
 | P0 | Critique : compromission ou perte de données imminente | 0 |
 | P1 | Élevée : fiabilité, disponibilité ou récupération fortement affectée | 1 |
-| P2 | Moyenne : sécurité en profondeur, exploitation, contrat ou robustesse | 4 |
+| P2 | Moyenne : sécurité en profondeur, exploitation, contrat ou robustesse | 3 |
 | P3 | Faible : dette technique, maintenance et reproductibilité | 2 |
 
 ## 2. Vérifications exécutées
@@ -70,14 +70,6 @@ Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte
 
 **Correction recommandée.** Exposer au minimum la dernière tentative, la dernière erreur, la prochaine tentative et les dates de succès factuel/synthèse dans le statut interne. Persister la planification de retry ou intégrer ces deux publications au mécanisme de files existant, avec classification des erreurs et requeue administrative. Ne pas imposer une dead-letter courte à la synthèse si son indisponibilité ne doit pas bloquer le factuel.
 
-### P2-12 — Le cahier des charges contredit la fonctionnalité Ollama livrée
-
-**Constat.** Le cahier des charges affirme que le bot « n'exécute aucun modèle d'IA » ([01-cahier-des-charges.md](docs/01-cahier-des-charges.md#L21)), classe l'IA/LLM hébergé parmi les exclusions ([01-cahier-des-charges.md](docs/01-cahier-des-charges.md#L136)) et répète que le bot ne doit pas devenir un moteur d'IA ([01-cahier-des-charges.md](docs/01-cahier-des-charges.md#L443)). Le produit configure pourtant Ollama, l'active par défaut dans Compose et publie des synthèses générées ([compose.yaml](compose.yaml#L59), [HostActivityDigestServiceCollectionExtensions.cs](src/RustkinsDiscordBot.Api/Extensions/HostActivityDigestServiceCollectionExtensions.cs#L29)). Le README décrit correctement la nouvelle fonction, mais la source de vérité fonctionnelle n'a pas été révisée.
-
-**Impact.** Il est impossible de décider objectivement si Ollama est conforme, hors périmètre ou soumis à des exigences supplémentaires de confidentialité, ressources, disponibilité et validation humaine. Les futurs audits et critères d'acceptation partent de règles contradictoires.
-
-**Correction recommandée.** Faire acter la décision produit, puis mettre à jour le cahier des charges, son schéma d'architecture, les exclusions, la configuration minimale et les critères d'acceptation. Si la décision est de conserver l'interdiction, désactiver et retirer l'intégration ; si Ollama est accepté, préciser que les données envoyées sont les fiches d'activité, le modèle/localisation autorisés et le comportement attendu en panne.
-
 ## 5. Constats P3 — priorité faible
 
 ### P3-02 — La remédiation des chaînes magiques est incomplète et de nouveaux états ont été ajoutés sous forme de chaînes
@@ -105,17 +97,15 @@ Les chaînes présentes uniquement à la frontière JSON GitHub/Ollama ne sont p
 ## 6. Ordre de correction recommandé
 
 1. Automatiser et tester la sauvegarde/restauration SQLite.
-2. Décider et documenter le périmètre Ollama avant d'étendre cette fonctionnalité.
-3. Rendre le point d'activité observable et récupérable comme les autres traitements différés.
-4. Borner les purges et renforcer les tests des adaptateurs Discord.
-5. Terminer le typage des états métier et épingler la chaîne Ollama.
+2. Rendre le point d'activité observable et récupérable comme les autres traitements différés.
+3. Borner les purges et renforcer les tests des adaptateurs Discord.
+4. Terminer le typage des états métier et épingler la chaîne Ollama.
 
 ## 7. Critères de sortie proposés
 
 - une sauvegarde automatique fraîche est restaurée avec succès dans un volume isolé ;
 - les purges ne matérialisent plus les historiques complets et sont validées sur un volume représentatif ;
 - l'état du digest factuel et de la synthèse est visible avec dernière erreur et prochaine tentative ;
-- le cahier des charges et l'implémentation prennent la même décision sur Ollama ;
 - les appels Discord critiques disposent de tests d'adaptateur ciblés ;
 - aucune décision métier PR, CI ou activité ne dépend directement d'une chaîne libre ;
 - image et modèle Ollama déployés sont identifiables et reproductibles.
