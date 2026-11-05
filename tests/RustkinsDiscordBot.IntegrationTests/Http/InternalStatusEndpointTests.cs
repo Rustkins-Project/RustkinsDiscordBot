@@ -14,6 +14,7 @@ namespace RustkinsDiscordBot.IntegrationTests;
 public sealed class InternalStatusEndpointTests
 {
     private const string ServiceToken = TestHost.ServiceToken;
+    private const string AiClientToken = "test-ai-client-token-with-at-least-32-chars";
 
     [Fact]
     public async Task InternalStatus_InvalidCredentials_ReturnsUnauthorizedProblem()
@@ -52,6 +53,43 @@ public sealed class InternalStatusEndpointTests
         Assert.Equal("available", status?.Status);
         Assert.Equal(3, status?.TeamMembersConfigured);
         Assert.Equal(DurableQueueNames.All.Count, status?.Queues.Count);
+    }
+
+    [Fact]
+    public async Task InternalStatus_AiClientCredentials_ReturnForbiddenProblem()
+    {
+        using var fixture = new TestHost();
+        using var client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            AiClientToken
+        );
+
+        using var response = await client.GetAsync("/internal/status");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemResponse>();
+        Assert.Equal("forbidden", problem?.ErrorCode);
+    }
+
+    [Fact]
+    public async Task InternalStatus_RequeueWithAiClientCredentials_ReturnsForbiddenProblem()
+    {
+        using var fixture = new TestHost();
+        using var client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            AiClientToken
+        );
+
+        using var response = await client.PostAsync(
+            $"/internal/status/queues/{DurableQueueNames.PullRequestDeliveries}/requeue",
+            null
+        );
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemResponse>();
+        Assert.Equal("forbidden", problem?.ErrorCode);
     }
 
     [Fact]

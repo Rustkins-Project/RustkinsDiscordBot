@@ -35,10 +35,21 @@ public static class HostSecurityServiceCollectionExtensions
             >(ServiceTokenAuthenticationHandler.SchemeName, _ => { });
         services
             .AddAuthorizationBuilder()
-            .AddPolicy(SecurityPolicies.InternalApi, policy => policy.RequireAuthenticatedUser())
+            .AddPolicy(
+                SecurityPolicies.InternalApi,
+                policy =>
+                    policy.RequireClaim(
+                        SecurityClaims.CredentialKind,
+                        SecurityClaims.ServiceCredential
+                    )
+            )
             .AddPolicy(
                 SecurityPolicies.AiClient,
-                policy => policy.RequireClaim("ai_client", "true")
+                policy =>
+                    policy.RequireClaim(
+                        SecurityClaims.CredentialKind,
+                        SecurityClaims.AiClientCredential
+                    )
             );
 
         return services;
