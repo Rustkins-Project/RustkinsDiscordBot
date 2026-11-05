@@ -65,8 +65,11 @@ dotnet tool restore
 dotnet restore RustkinsDiscordBot.slnx
 dotnet tool run csharpier format .
 dotnet build RustkinsDiscordBot.slnx --no-restore
-dotnet test RustkinsDiscordBot.slnx --no-build
+dotnet test tests/RustkinsDiscordBot.UnitTests --no-build
+dotnet test tests/RustkinsDiscordBot.IntegrationTests --no-build
 ```
+
+Les tests unitaires couvrent les règles, coordinateurs et formateurs isolés. Les tests d'intégration utilisent les migrations et le vrai fournisseur SQLite, ainsi que des frontières HTTP contrôlées pour ASP.NET, GitHub et Ollama.
 
 La configuration utilise les variables d'environnement .NET (`Discord__BotToken`, `Team__Users__*`, `InternalApi__ServiceToken`, `InternalApi__Clients__*`, `ConnectionStrings__BotDb`, `GitHub__*`, `PullRequests__*`, `Monitoring__*`, `ActivityDigest__*`, `ActivitySummary__*`, `Retention__*`). Les trois IDs Discord et logins GitHub, l'ID de guild et les IDs des canaux PR, questions, alertes CI, infrastructure et activités sont obligatoires. Chaque jeton contient au moins 32 caractères. Aucune valeur réelle de secret ou d'identité n'est fournie dans le dépôt. Le Gateway NetCord utilise seulement l'intent `Guilds` ; la commande contextuelle reçoit le message ciblé sans lecture générale des threads.
 

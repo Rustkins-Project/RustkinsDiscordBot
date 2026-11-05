@@ -25,13 +25,30 @@ jobs:
       - run: dotnet restore RustkinsDiscordBot.slnx --locked-mode
       - run: dotnet tool run csharpier check .
       - run: dotnet build RustkinsDiscordBot.slnx --no-restore --configuration Release --warnaserror
-      - run: dotnet test RustkinsDiscordBot.slnx --no-build --configuration Release --logger trx --results-directory TestResults
+      - name: Run unit tests
+        run: >-
+          dotnet test tests/RustkinsDiscordBot.UnitTests/RustkinsDiscordBot.UnitTests.csproj
+          --no-build
+          --configuration Release
+          --logger "trx;LogFileName=unit-tests.trx"
+          --results-directory TestResults/Unit
+          --collect "XPlat Code Coverage"
+      - name: Run integration tests
+        run: >-
+          dotnet test tests/RustkinsDiscordBot.IntegrationTests/RustkinsDiscordBot.IntegrationTests.csproj
+          --no-build
+          --configuration Release
+          --logger "trx;LogFileName=integration-tests.trx"
+          --results-directory TestResults/Integration
+          --collect "XPlat Code Coverage"
       - name: Upload test results
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results-${{ github.run_id }}
-          path: TestResults/*.trx
+          path: |
+            TestResults/**/*.trx
+            TestResults/**/coverage.cobertura.xml
           if-no-files-found: ignore
           retention-days: 7
       - run: dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/RustkinsDiscordBot.Infrastructure/RustkinsDiscordBot.Infrastructure.csproj --startup-project src/RustkinsDiscordBot.Api/RustkinsDiscordBot.Api.csproj
