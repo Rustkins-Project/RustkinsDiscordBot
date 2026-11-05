@@ -16,21 +16,25 @@ public sealed class AnswerInteractionHandler(
 {
     public async ValueTask HandleAsync(Interaction interaction)
     {
-        if (
-            interaction is not MessageCommandInteraction command
-            || command.Data.Name != QuestionCommandRegistrar.CommandName
-        )
+        if (interaction is not MessageCommandInteraction command)
             return;
-        await command.SendResponseAsync(
-            InteractionCallback.DeferredMessage(MessageFlags.Ephemeral)
-        );
+        await HandleAsync(new NetCordAnswerInteraction(command));
+    }
+
+    internal async ValueTask HandleAsync(IAnswerInteraction command)
+    {
+        if (command.Name != QuestionCommandRegistrar.CommandName)
+            return;
+        await command.DeferAsync();
         try
         {
-            var target = command.Data.TargetMessage;
-            if (command.GuildId != options.Value.GuildId || command.Channel.Id != target.ChannelId)
+            if (
+                command.GuildId != options.Value.GuildId
+                || command.ChannelId != command.TargetChannelId
+            )
             {
-                await command.ModifyResponseAsync(message =>
-                    message.WithContent("Ce message n'appartient pas à une question de ce serveur.")
+                await command.RespondAsync(
+                    "Ce message n'appartient pas à une question de ce serveur."
                 );
                 return;
             }
@@ -39,28 +43,59 @@ public sealed class AnswerInteractionHandler(
             var accepted = await workflow.AnswerAsync(
                 new AnswerSelection(
                     options.Value.GuildId,
-                    target.ChannelId,
-                    target.Id,
-                    target.Content,
-                    target.Author.Id,
-                    command.User.Id
+                    command.TargetChannelId,
+                    command.TargetMessageId,
+                    command.TargetContent,
+                    command.TargetAuthorId,
+                    command.UserId
                 ),
                 CancellationToken.None
             );
-            await command.ModifyResponseAsync(message =>
-                message.WithContent(
-                    accepted
-                        ? "Réponse validée. Le bot met à jour la question."
-                        : "Validation refusée : question absente, déjà répondue, réponse vide ou accès non autorisé."
-                )
+            await command.RespondAsync(
+                accepted
+                    ? "Réponse validée. Le bot met à jour la question."
+                    : "Validation refusée : question absente, déjà répondue, réponse vide ou accès non autorisé."
             );
         }
         catch (Exception exception)
         {
             logger.LogError(exception, "Question answer interaction failed");
-            await command.ModifyResponseAsync(message =>
-                message.WithContent("La validation a échoué. Réessayez plus tard.")
-            );
+            await command.RespondAsync("La validation a échoué. Réessayez plus tard.");
         }
     }
+}
+
+internal interface IAnswerInteraction
+{
+    string Name { get; }
+    ulong? GuildId { get; }
+    ulong ChannelId { get; }
+    ulong TargetChannelId { get; }
+    ulong TargetMessageId { get; }
+    string TargetContent { get; }
+    ulong TargetAuthorId { get; }
+    ulong UserId { get; }
+    ValueTask DeferAsync();
+    ValueTask RespondAsync(string content);
+}
+
+internal sealed class NetCordAnswerInteraction(MessageCommandInteraction command)
+    : IAnswerInteraction
+{
+    public string Name => command.Data.Name;
+    public ulong? GuildId => command.GuildId;
+    public ulong ChannelId => command.Channel.Id;
+    public ulong TargetChannelId => command.Data.TargetMessage.ChannelId;
+    public ulong TargetMessageId => command.Data.TargetMessage.Id;
+    public string TargetContent => command.Data.TargetMessage.Content;
+    public ulong TargetAuthorId => command.Data.TargetMessage.Author.Id;
+    public ulong UserId => command.User.Id;
+
+    public async ValueTask DeferAsync() =>
+        await command.SendResponseAsync(
+            InteractionCallback.DeferredMessage(MessageFlags.Ephemeral)
+        );
+
+    public async ValueTask RespondAsync(string content) =>
+        await command.ModifyResponseAsync(message => message.WithContent(content));
 }
