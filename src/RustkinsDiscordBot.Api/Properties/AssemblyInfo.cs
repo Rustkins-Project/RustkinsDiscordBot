@@ -1,3 +1,4 @@
 using System.Runtime.CompilerServices;
 
-[assembly: InternalsVisibleTo("RustkinsDiscordBot.Tests")]
+[assembly: InternalsVisibleTo("RustkinsDiscordBot.IntegrationTests")]
+[assembly: InternalsVisibleTo("RustkinsDiscordBot.UnitTests")]
