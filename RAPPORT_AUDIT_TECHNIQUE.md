@@ -1,7 +1,7 @@
 # Audit technique de RustkinsDiscordBot — constats encore ouverts
 
 **Date de la revue :** 5 novembre 2026
-**Révision auditée :** `f16e69bc44f1fa6797c9d0c0032488d62eb90734` (`main`)
+**Révision auditée :** `73cd964008f7e0c395596e826c06602539c83085` (`feat/activity-digest-operations`)
 **Révision de l'audit précédent :** `8f7706e3447f9c6795fdc53b6fc3092b5c25cf54`
 
 Ce document remplace l'état du 3 novembre 2026. Il ne conserve que les problèmes encore vérifiables dans le code actuel et les nouveaux écarts apparus depuis. Les anciens constats corrigés ont été retirés au lieu d'être conservés comme historique.
@@ -10,13 +10,13 @@ Ce document remplace l'état du 3 novembre 2026. Il ne conserve que les problèm
 
 La majorité des remédiations de l'audit précédent est effective : scans Discord bornés et annulables, références supprimées réparables, files SQLite indexées et interrogées en SQL, dead-letter visible et rejouable, erreurs HTTP homogènes, classification des pannes fournisseur, `TimeProvider`, cache GitHub App partagé, CI durcie et couverture désormais contrôlée.
 
-Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte du fichier SQLite : le dépôt documente une sauvegarde manuelle, mais ne l'automatise ni ne vérifie sa restauration. Trois constats P2 subsistent autour des purges SQLite, des adaptateurs Discord et de l'exploitation du point d'activité. La remédiation des chaînes magiques est incomplète et les nouvelles fonctions d'activité en ont réintroduit.
+Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte du fichier SQLite : le dépôt documente une sauvegarde manuelle, mais ne l'automatise ni ne vérifie sa restauration. Deux constats P2 subsistent autour des purges SQLite et des adaptateurs Discord. La remédiation des chaînes magiques est incomplète et les nouvelles fonctions d'activité en ont réintroduit.
 
 | Priorité | Signification | Nombre |
 |---|---|---:|
 | P0 | Critique : compromission ou perte de données imminente | 0 |
 | P1 | Élevée : fiabilité, disponibilité ou récupération fortement affectée | 1 |
-| P2 | Moyenne : sécurité en profondeur, exploitation, contrat ou robustesse | 3 |
+| P2 | Moyenne : sécurité en profondeur, exploitation, contrat ou robustesse | 2 |
 | P3 | Faible : dette technique, maintenance et reproductibilité | 2 |
 
 ## 2. Vérifications exécutées
@@ -62,14 +62,6 @@ Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte
 
 **Correction recommandée.** Pousser les dates de coupure dans les requêtes SQL et utiliser `ExecuteDeleteAsync` par lots lorsque les contraintes le permettent. Pour les règles corrélées, sélectionner seulement les clés expirées puis supprimer par lots bornés. Ajouter un test de volume et vérifier les plans/index sur `ReceivedAt`, `CreatedAt`, `OccurredAt` et les colonnes de fin de vie réellement requêtées.
 
-### P2-11 — Le point d'activité n'est pas intégré à l'observabilité opérationnelle
-
-**Constat.** `ActivityDigestRow` conserve le payload et deux dates de publication, sans nombre de tentatives, prochaine échéance ni dernière erreur ([ActivityDigestRow.cs](src/RustkinsDiscordBot.Infrastructure/Persistence/Entities/ActivityDigestRow.cs#L3)). Le worker garde le dernier succès seulement en mémoire et, sur toute exception, journalise puis réessaie selon un délai fixe ([ActivityDigestWorker.cs](src/RustkinsDiscordBot.Api/Activities/ActivityDigestWorker.cs#L18), [ActivityDigestWorker.cs](src/RustkinsDiscordBot.Api/Activities/ActivityDigestWorker.cs#L42)). Les files exposées par `/internal/status` n'incluent ni le digest factuel ni la synthèse ([DurableQueueNames.cs](src/RustkinsDiscordBot.Application/Operations/DurableQueueNames.cs#L3)).
-
-**Impact.** Une erreur permanente de parsing, de configuration métier, Discord ou Ollama produit une boucle de logs sans état consultable, alerte dédiée, échéance persistée ni commande de reprise ciblée. Après redémarrage, la date du dernier succès n'est connue qu'indirectement en relisant la ligne du jour.
-
-**Correction recommandée.** Exposer au minimum la dernière tentative, la dernière erreur, la prochaine tentative et les dates de succès factuel/synthèse dans le statut interne. Persister la planification de retry ou intégrer ces deux publications au mécanisme de files existant, avec classification des erreurs et requeue administrative. Ne pas imposer une dead-letter courte à la synthèse si son indisponibilité ne doit pas bloquer le factuel.
-
 ## 5. Constats P3 — priorité faible
 
 ### P3-02 — La remédiation des chaînes magiques est incomplète et de nouveaux états ont été ajoutés sous forme de chaînes
@@ -97,15 +89,13 @@ Les chaînes présentes uniquement à la frontière JSON GitHub/Ollama ne sont p
 ## 6. Ordre de correction recommandé
 
 1. Automatiser et tester la sauvegarde/restauration SQLite.
-2. Rendre le point d'activité observable et récupérable comme les autres traitements différés.
-3. Borner les purges et renforcer les tests des adaptateurs Discord.
-4. Terminer le typage des états métier et épingler la chaîne Ollama.
+2. Borner les purges et renforcer les tests des adaptateurs Discord.
+3. Terminer le typage des états métier et épingler la chaîne Ollama.
 
 ## 7. Critères de sortie proposés
 
 - une sauvegarde automatique fraîche est restaurée avec succès dans un volume isolé ;
 - les purges ne matérialisent plus les historiques complets et sont validées sur un volume représentatif ;
-- l'état du digest factuel et de la synthèse est visible avec dernière erreur et prochaine tentative ;
 - les appels Discord critiques disposent de tests d'adaptateur ciblés ;
 - aucune décision métier PR, CI ou activité ne dépend directement d'une chaîne libre ;
 - image et modèle Ollama déployés sont identifiables et reproductibles.
