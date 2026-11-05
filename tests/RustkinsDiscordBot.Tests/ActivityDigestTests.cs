@@ -345,6 +345,21 @@ public sealed class ActivityDigestTests
         );
         Assert.Equal(TimeSpan.FromHours(23), springEnd - springStart);
         Assert.Equal(TimeSpan.FromHours(25), autumnEnd - autumnStart);
+
+        var hostIndependentTimeZone = TimeZoneInfo.CreateCustomTimeZone(
+            "Host-independent test zone",
+            TimeSpan.FromMinutes(345),
+            "Host-independent test zone",
+            "Host-independent test zone"
+        );
+        Assert.Equal(
+            new DateTimeOffset(2026, 11, 4, 9, 0, 0, TimeSpan.FromMinutes(345)),
+            DailyActivitySchedule.AtLocalTime(
+                new DateOnly(2026, 11, 4),
+                new TimeOnly(9, 0),
+                hostIndependentTimeZone
+            )
+        );
     }
 
     [Fact]

@@ -30,9 +30,7 @@ public static class DailyActivitySchedule
         var localStart = DateTime.SpecifyKind(date.ToDateTime(localTime), DateTimeKind.Unspecified);
         while (timeZone.IsInvalidTime(localStart))
             localStart = localStart.AddMinutes(1);
-        return TimeZoneInfo.ConvertTime(
-            TimeZoneInfo.ConvertTimeToUtc(localStart, timeZone),
-            timeZone
-        );
+        var utc = TimeZoneInfo.ConvertTimeToUtc(localStart, timeZone);
+        return TimeZoneInfo.ConvertTime(new DateTimeOffset(utc, TimeSpan.Zero), timeZone);
     }
 }
