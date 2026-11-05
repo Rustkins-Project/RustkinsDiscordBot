@@ -32,6 +32,12 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("PublishedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SummaryJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("SummaryPublishedAt")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("ReportDate");
 
                     b.ToTable("ActivityDigests");

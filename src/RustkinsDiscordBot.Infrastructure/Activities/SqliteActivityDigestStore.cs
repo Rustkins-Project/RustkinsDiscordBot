@@ -55,7 +55,7 @@ public sealed class SqliteActivityDigestStore(BotDbContext db, TimeProvider? tim
                 return ToStored(concurrent);
             throw;
         }
-        return new StoredActivityDigest(digest, false);
+        return new StoredActivityDigest(digest, false, null, false);
     }
 
     public async Task MarkPublishedAsync(DateOnly reportDate, CancellationToken cancellationToken)
@@ -67,6 +67,40 @@ public sealed class SqliteActivityDigestStore(BotDbContext db, TimeProvider? tim
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<ActivityDailySummary> SaveSummaryAsync(
+        DateOnly reportDate,
+        ActivityDailySummary summary,
+        CancellationToken cancellationToken
+    )
+    {
+        var row = await db.ActivityDigests.FindAsync([Key(reportDate)], cancellationToken);
+        if (row is null)
+            throw new InvalidOperationException(
+                $"Activity digest '{Key(reportDate)}' does not exist."
+            );
+        if (row.SummaryJson is not null)
+            return DeserializeSummary(row);
+        row.SummaryJson = JsonSerializer.Serialize(summary);
+        await db.SaveChangesAsync(cancellationToken);
+        return summary;
+    }
+
+    public async Task MarkSummaryPublishedAsync(
+        DateOnly reportDate,
+        CancellationToken cancellationToken
+    )
+    {
+        var row = await db.ActivityDigests.FindAsync([Key(reportDate)], cancellationToken);
+        if (row is null || row.SummaryPublishedAt is not null)
+            return;
+        if (row.SummaryJson is null)
+            throw new InvalidOperationException(
+                $"Activity digest '{Key(reportDate)}' has no generated summary."
+            );
+        row.SummaryPublishedAt = _timeProvider.GetUtcNow();
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     private static StoredActivityDigest ToStored(ActivityDigestRow row)
     {
         var digest =
@@ -74,8 +108,20 @@ public sealed class SqliteActivityDigestStore(BotDbContext db, TimeProvider? tim
             ?? throw new InvalidOperationException(
                 $"Stored activity digest '{row.ReportDate}' is invalid."
             );
-        return new StoredActivityDigest(digest, row.PublishedAt is not null);
+        var summary = row.SummaryJson is null ? null : DeserializeSummary(row);
+        return new StoredActivityDigest(
+            digest,
+            row.PublishedAt is not null,
+            summary,
+            row.SummaryPublishedAt is not null
+        );
     }
+
+    private static ActivityDailySummary DeserializeSummary(ActivityDigestRow row) =>
+        JsonSerializer.Deserialize<ActivityDailySummary>(row.SummaryJson!)
+        ?? throw new InvalidOperationException(
+            $"Stored activity summary '{row.ReportDate}' is invalid."
+        );
 
     private static string Key(DateOnly date) =>
         date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

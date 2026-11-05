@@ -6,7 +6,9 @@ namespace RustkinsDiscordBot.Application.Activities;
 public sealed class ActivityDigestCoordinator(
     IProjectActivitySource source,
     IActivityDigestStore store,
-    IActivityDigestMessages messages
+    IActivityDigestMessages messages,
+    IActivityDigestSummarizer summarizer,
+    IActivitySummaryMessages summaryMessages
 )
 {
     public async Task PublishAsync(
@@ -14,26 +16,56 @@ public sealed class ActivityDigestCoordinator(
         DateTimeOffset now,
         DateTimeOffset markerSince,
         TimeSpan recentPeriod,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        DateTimeOffset? windowStart = null,
+        DateTimeOffset? windowEnd = null
     )
     {
         var stored = await store.GetAsync(reportDate, cancellationToken);
         if (stored is null)
         {
-            var recentSince = now.Subtract(recentPeriod);
-            var activities = (await source.GetAsync(cancellationToken))
-                .Where(activity => activity.IsActive || activity.UpdatedAt >= recentSince)
+            var recentSince = windowStart ?? now.Subtract(recentPeriod);
+            var recentUntil = windowEnd ?? now;
+            var sourceActivities = await source.GetAsync(cancellationToken);
+            var activities = sourceActivities
+                .Where(activity =>
+                    activity.IsActive
+                    || activity.UpdatedAt >= recentSince && activity.UpdatedAt < recentUntil
+                )
                 .OrderBy(activity => activity.Profile, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(activity => activity.Title, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+            var profiles = sourceActivities
+                .Select(activity => activity.Profile)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
             stored = await store.CreateAsync(
-                new ActivityDigest(reportDate, recentSince, markerSince, activities),
+                new ActivityDigest(
+                    reportDate,
+                    recentSince,
+                    markerSince,
+                    activities,
+                    recentUntil,
+                    profiles
+                ),
                 cancellationToken
             );
         }
-        if (stored.Published)
+        if (!stored.Published)
+        {
+            await messages.SendAsync(stored.Digest, cancellationToken);
+            await store.MarkPublishedAsync(reportDate, cancellationToken);
+        }
+        if (!summarizer.Enabled || stored.SummaryPublished)
             return;
-        await messages.SendAsync(stored.Digest, cancellationToken);
-        await store.MarkPublishedAsync(reportDate, cancellationToken);
+        var summary = stored.Summary;
+        if (summary is null)
+        {
+            summary = await summarizer.SummarizeAsync(stored.Digest, cancellationToken);
+            summary = await store.SaveSummaryAsync(reportDate, summary, cancellationToken);
+        }
+        await summaryMessages.SendAsync(stored.Digest, summary, cancellationToken);
+        await store.MarkSummaryPublishedAsync(reportDate, cancellationToken);
     }
 }

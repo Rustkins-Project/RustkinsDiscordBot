@@ -5,6 +5,23 @@ namespace RustkinsDiscordBot.Application.Discord;
 
 public static class DiscordText
 {
+    public static string SanitizeWithoutEmoji(string value, int maximum = int.MaxValue)
+    {
+        var plain = new StringBuilder(value.Length);
+        foreach (var rune in value.EnumerateRunes())
+        {
+            if (
+                Rune.GetUnicodeCategory(rune)
+                    is UnicodeCategory.OtherSymbol
+                        or UnicodeCategory.ModifierSymbol
+                || rune.Value is 0xFE0F or 0x200D or 0x20E3
+            )
+                continue;
+            plain.Append(rune.ToString());
+        }
+        return Sanitize(plain.ToString(), maximum);
+    }
+
     public static string Sanitize(string value, int maximum = int.MaxValue)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maximum);

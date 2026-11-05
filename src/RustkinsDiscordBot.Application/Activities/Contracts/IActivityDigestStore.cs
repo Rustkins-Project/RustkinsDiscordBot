@@ -12,4 +12,12 @@ public interface IActivityDigestStore
     );
 
     Task MarkPublishedAsync(DateOnly reportDate, CancellationToken cancellationToken);
+
+    Task<ActivityDailySummary> SaveSummaryAsync(
+        DateOnly reportDate,
+        ActivityDailySummary summary,
+        CancellationToken cancellationToken
+    );
+
+    Task MarkSummaryPublishedAsync(DateOnly reportDate, CancellationToken cancellationToken);
 }
