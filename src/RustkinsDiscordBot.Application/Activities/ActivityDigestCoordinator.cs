@@ -16,20 +16,39 @@ public sealed class ActivityDigestCoordinator(
         DateTimeOffset now,
         DateTimeOffset markerSince,
         TimeSpan recentPeriod,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        DateTimeOffset? windowStart = null,
+        DateTimeOffset? windowEnd = null
     )
     {
         var stored = await store.GetAsync(reportDate, cancellationToken);
         if (stored is null)
         {
-            var recentSince = now.Subtract(recentPeriod);
-            var activities = (await source.GetAsync(cancellationToken))
-                .Where(activity => activity.IsActive || activity.UpdatedAt >= recentSince)
+            var recentSince = windowStart ?? now.Subtract(recentPeriod);
+            var recentUntil = windowEnd ?? now;
+            var sourceActivities = await source.GetAsync(cancellationToken);
+            var activities = sourceActivities
+                .Where(activity =>
+                    activity.IsActive
+                    || activity.UpdatedAt >= recentSince && activity.UpdatedAt < recentUntil
+                )
                 .OrderBy(activity => activity.Profile, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(activity => activity.Title, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+            var profiles = sourceActivities
+                .Select(activity => activity.Profile)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
             stored = await store.CreateAsync(
-                new ActivityDigest(reportDate, recentSince, markerSince, activities),
+                new ActivityDigest(
+                    reportDate,
+                    recentSince,
+                    markerSince,
+                    activities,
+                    recentUntil,
+                    profiles
+                ),
                 cancellationToken
             );
         }

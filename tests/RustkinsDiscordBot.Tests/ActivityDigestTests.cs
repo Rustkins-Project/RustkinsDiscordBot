@@ -47,6 +47,41 @@ public sealed class ActivityDigestTests
     }
 
     [Fact]
+    public async Task Coordinator_UsesTheSameNineToNineWindowForUpdatedActivities()
+    {
+        var now = new DateTimeOffset(2026, 11, 5, 8, 0, 0, TimeSpan.Zero);
+        var windowStart = new DateTimeOffset(2026, 11, 4, 8, 0, 0, TimeSpan.Zero);
+        var markerSince = new DateTimeOffset(2026, 11, 4, 23, 0, 0, TimeSpan.Zero);
+        var source = new Activities([
+            Activity("before-start", "Alexis", "completed", windowStart.AddMinutes(-1)),
+            Activity("at-start", "Alexis", "completed", windowStart),
+            Activity("before-end", "Loick", "completed", now.AddMinutes(-1)),
+            Activity("at-end", "Loick", "completed", now),
+            Activity("active", "Timothy", "in_progress", windowStart.AddDays(-3)),
+        ]);
+        var store = new Store();
+
+        await Coordinator(source, store, new Messages())
+            .PublishAsync(
+                new DateOnly(2026, 11, 5),
+                now,
+                markerSince,
+                TimeSpan.FromHours(24),
+                default,
+                windowStart,
+                now
+            );
+
+        Assert.Equal(windowStart, store.Value?.Digest.RecentSince);
+        Assert.Equal(now, store.Value?.Digest.RecentUntil);
+        Assert.Equal(3, store.Value?.Digest.Profiles?.Count);
+        Assert.Equal(
+            new[] { "at-start", "before-end", "active" },
+            store.Value?.Digest.Activities.Select(activity => activity.Id)
+        );
+    }
+
+    [Fact]
     public async Task Coordinator_RetriesThePersistedSnapshotAndSkipsPublishedDigest()
     {
         var source = new Activities([Activity("original", "Alexis", "in_progress", Now)]);
@@ -134,7 +169,7 @@ public sealed class ActivityDigestTests
             Now.AddHours(-24),
             Now.AddHours(-8),
             [
-                Activity("1", "Alexis", "blocked", Now, "Corriger @everyone", "bugfix"),
+                Activity("1", "Alexis", "blocked", Now, "Corriger @everyone 🔴", "bugfix"),
                 Activity("2", "Timothy", "completed", Now, "Documenter", "documentation"),
             ]
         );
@@ -143,8 +178,10 @@ public sealed class ActivityDigestTests
 
         Assert.Contains("Alexis", message);
         Assert.Contains("Timothy", message);
-        Assert.Contains("correction · 🔴 bloquée", message);
-        Assert.Contains("documentation · 🟢 terminée", message);
+        Assert.Contains("Corriger @\u200beveryone", message);
+        Assert.Contains("🔴 Bloquée", message);
+        Assert.DoesNotContain("🔴**", message);
+        Assert.Contains("🟢 Terminée", message);
         Assert.Contains("@\u200beveryone", message);
         Assert.True(message.Length <= 2000);
     }
@@ -180,7 +217,7 @@ public sealed class ActivityDigestTests
     }
 
     [Fact]
-    public void DiscordSummaryFormat_UsesStructuredSectionsAndSanitizesMentions()
+    public void DiscordSummaryFormat_UsesFourFieldsPerPersonAndSanitizesMentions()
     {
         var digest = new ActivityDigest(
             new DateOnly(2026, 11, 4),
@@ -189,21 +226,63 @@ public sealed class ActivityDigestTests
             []
         );
         var summary = new ActivityDailySummary(
-            "L'équipe progresse sur @everyone.",
-            ["Rapport livré"],
-            ["Tests en cours"],
-            ["Validation attendue"],
-            []
+            new DateOnly(2026, 11, 3),
+            "L'équipe progresse sur @everyone. ✅",
+            [
+                new ActivityMemberSummary(
+                    "Alexis",
+                    "Rapport livré 🟢",
+                    "Tests en cours",
+                    "Validation attendue",
+                    ""
+                ),
+            ],
+            new DateTimeOffset(2026, 11, 3, 9, 0, 0, TimeSpan.FromHours(1)),
+            new DateTimeOffset(2026, 11, 4, 9, 0, 0, TimeSpan.FromHours(1))
         );
 
-        var message = Assert.Single(DiscordActivitySummaryMessages.Format(digest, summary));
+        var page = Assert.Single(DiscordActivitySummaryMessages.Format(digest, summary));
+        var embed = Assert.Single(page.Embeds);
+        var fields = embed.Fields?.ToArray() ?? [];
 
-        Assert.Contains("Résumé IA du daily", message);
-        Assert.Contains("Terminé", message);
-        Assert.Contains("En cours", message);
-        Assert.Contains("Blocages", message);
-        Assert.Contains("@\u200beveryone", message);
-        Assert.True(message.Length <= 1950);
+        Assert.Contains("03/11/2026 à 09:00 au 04/11/2026 à 09:00", page.Content);
+        Assert.Contains("@\u200beveryone", page.Content);
+        Assert.DoesNotContain("✅", page.Content);
+        Assert.Equal("Alexis", embed.Title);
+        Assert.Equal(4, fields.Length);
+        Assert.Equal("Travaux terminés", fields[0].Name);
+        Assert.Contains("Rapport livré", fields[0].Value);
+        Assert.DoesNotContain("🟢", fields[0].Value);
+        Assert.Equal("Aucun point de vigilance signalé.", fields[3].Value);
+    }
+
+    [Fact]
+    public void DiscordSummaryFormat_CreatesOneTableLikeEmbedPerPerson()
+    {
+        var digest = new ActivityDigest(
+            new DateOnly(2026, 11, 4),
+            Now.AddHours(-24),
+            Now.AddHours(-8),
+            []
+        );
+        var summary = new ActivityDailySummary(
+            new DateOnly(2026, 11, 3),
+            "Trois personnes concernées.",
+            [
+                new ActivityMemberSummary("Alexis", "Livraison du YAML.", "", "", ""),
+                new ActivityMemberSummary("Loick", "", "Travail sur le worker.", "", ""),
+                new ActivityMemberSummary("Timothy", "", "", "Décision sur l'outbox attendue.", ""),
+            ]
+        );
+
+        var pages = DiscordActivitySummaryMessages.Format(digest, summary);
+
+        Assert.Equal(3, pages.Count);
+        Assert.Equal(
+            new[] { "Alexis", "Loick", "Timothy" },
+            pages.Select(page => page.Embeds[0].Title)
+        );
+        Assert.All(pages, page => Assert.Equal(4, page.Embeds[0].Fields?.Count()));
     }
 
     [Fact]
@@ -228,6 +307,44 @@ public sealed class ActivityDigestTests
             new DateTimeOffset(2026, 11, 3, 23, 0, 0, TimeSpan.Zero),
             DailyActivitySchedule.StartOfDay(new DateOnly(2026, 11, 4), timeZone)
         );
+        Assert.Equal(
+            new DateTimeOffset(2026, 11, 4, 9, 0, 0, TimeSpan.FromHours(1)),
+            DailyActivitySchedule.AtLocalTime(
+                new DateOnly(2026, 11, 4),
+                new TimeOnly(9, 0),
+                timeZone
+            )
+        );
+        Assert.Equal(
+            new DateTimeOffset(2026, 7, 4, 9, 0, 0, TimeSpan.FromHours(2)),
+            DailyActivitySchedule.AtLocalTime(
+                new DateOnly(2026, 7, 4),
+                new TimeOnly(9, 0),
+                timeZone
+            )
+        );
+        var springStart = DailyActivitySchedule.AtLocalTime(
+            new DateOnly(2026, 3, 28),
+            new TimeOnly(9, 0),
+            timeZone
+        );
+        var springEnd = DailyActivitySchedule.AtLocalTime(
+            new DateOnly(2026, 3, 29),
+            new TimeOnly(9, 0),
+            timeZone
+        );
+        var autumnStart = DailyActivitySchedule.AtLocalTime(
+            new DateOnly(2026, 10, 24),
+            new TimeOnly(9, 0),
+            timeZone
+        );
+        var autumnEnd = DailyActivitySchedule.AtLocalTime(
+            new DateOnly(2026, 10, 25),
+            new TimeOnly(9, 0),
+            timeZone
+        );
+        Assert.Equal(TimeSpan.FromHours(23), springEnd - springStart);
+        Assert.Equal(TimeSpan.FromHours(25), autumnEnd - autumnStart);
     }
 
     [Fact]
@@ -290,7 +407,11 @@ public sealed class ActivityDigestTests
         await store.CreateAsync(digest, default);
         var pending = await store.GetAsync(digest.ReportDate, default);
         await store.MarkPublishedAsync(digest.ReportDate, default);
-        var summary = new ActivityDailySummary("Vue d'ensemble", ["Livré"], [], [], []);
+        var summary = new ActivityDailySummary(
+            digest.ReportDate.AddDays(-1),
+            "Vue d'ensemble",
+            [new ActivityMemberSummary("Alexis", "Livré", "", "", "")]
+        );
         await store.SaveSummaryAsync(digest.ReportDate, summary, default);
         await store.MarkSummaryPublishedAsync(digest.ReportDate, default);
         var published = await store.GetAsync(digest.ReportDate, default);
@@ -420,7 +541,11 @@ public sealed class ActivityDigestTests
         {
             Calls++;
             return Task.FromResult(
-                new ActivityDailySummary("Résumé", [], ["Travail en cours"], [], [])
+                new ActivityDailySummary(
+                    digest.ReportDate.AddDays(-1),
+                    "Résumé",
+                    [new ActivityMemberSummary("Alexis", "", "Travail en cours", "", "")]
+                )
             );
         }
     }

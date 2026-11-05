@@ -1,4 +1,4 @@
-using System.Text;
+using System.Globalization;
 using Microsoft.Extensions.Options;
 using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
@@ -14,82 +14,106 @@ public sealed class DiscordActivitySummaryMessages(
     IOptions<DiscordOptions> discord
 ) : IActivitySummaryMessages
 {
-    private const int MaximumContentLength = 1950;
-
     public async Task SendAsync(
         ActivityDigest digest,
         ActivityDailySummary summary,
         CancellationToken cancellationToken
     )
     {
-        var messages = Format(digest, summary);
-        for (var index = 0; index < messages.Count; index++)
+        var pages = Format(digest, summary);
+        for (var index = 0; index < pages.Count; index++)
         {
             var marker = Marker(digest.ReportDate, index);
-            if (
-                await reconciler.FindAsync(
+            var page = pages[index];
+            var existing = await reconciler.FindAsync(
+                discord.Value.Channels.Activities,
+                marker,
+                digest.MarkerSince,
+                cancellationToken
+            );
+            if (existing is not null)
+            {
+                await client.ModifyMessageAsync(
                     discord.Value.Channels.Activities,
-                    marker,
-                    digest.MarkerSince,
-                    cancellationToken
-                )
-                is not null
-            )
+                    existing.Id,
+                    message =>
+                        message
+                            .WithContent($"{page.Content}\n{marker}")
+                            .WithEmbeds(page.Embeds)
+                            .WithAllowedMentions(AllowedMentionsProperties.None),
+                    cancellationToken: cancellationToken
+                );
                 continue;
+            }
             await client.SendMessageAsync(
                 discord.Value.Channels.Activities,
                 new MessageProperties()
-                    .WithContent($"{messages[index]}\n{marker}")
+                    .WithContent($"{page.Content}\n{marker}")
+                    .WithEmbeds(page.Embeds)
                     .WithAllowedMentions(AllowedMentionsProperties.None),
                 cancellationToken: cancellationToken
             );
         }
     }
 
-    public static IReadOnlyList<string> Format(ActivityDigest digest, ActivityDailySummary summary)
-    {
-        var lines = new List<string>
-        {
-            $"**🤖 Résumé IA du daily — {digest.ReportDate:dd/MM/yyyy}**",
-            DiscordText.Sanitize(summary.Overview, 900),
-        };
-        AddSection(lines, "✅ Terminé", summary.Completed);
-        AddSection(lines, "🔄 En cours", summary.InProgress);
-        AddSection(lines, "⛔ Blocages", summary.Blockers);
-        AddSection(lines, "👀 Points d’attention", summary.Attention);
-
-        var messages = new List<string>();
-        var current = new StringBuilder();
-        foreach (var line in lines)
-        {
-            var separator = current.Length == 0 ? "" : "\n";
-            if (current.Length + separator.Length + line.Length > MaximumContentLength)
-            {
-                messages.Add(current.ToString());
-                current = new StringBuilder("**🤖 Résumé IA du daily (suite)**");
-                separator = "\n";
-            }
-            current.Append(separator).Append(line);
-        }
-        if (current.Length > 0)
-            messages.Add(current.ToString());
-        return messages;
-    }
-
-    private static void AddSection(
-        ICollection<string> lines,
-        string title,
-        IReadOnlyList<string> items
+    public static IReadOnlyList<ActivitySummaryPage> Format(
+        ActivityDigest digest,
+        ActivityDailySummary summary
     )
     {
-        if (items.Count == 0)
-            return;
-        lines.Add("");
-        lines.Add($"**{title}**");
-        foreach (var item in items)
-            lines.Add($"- {DiscordText.Sanitize(item, 400)}");
+        var date = summary.ActivityDate.ToString(
+            "d MMMM yyyy",
+            CultureInfo.GetCultureInfo("fr-FR")
+        );
+        var heading =
+            summary.PeriodStart is { } start && summary.PeriodEnd is { } end
+                ? $"**Compte rendu du {start:dd/MM/yyyy à HH:mm} au {end:dd/MM/yyyy à HH:mm} (heure locale)**"
+                : $"**Compte rendu de la journée du {date}**";
+        if (summary.Members.Count == 0)
+            return [new ActivitySummaryPage($"{heading}\n{summary.Overview}", [])];
+
+        return summary
+            .Members.Select(member =>
+            {
+                var content =
+                    heading + "\n" + DiscordText.SanitizeWithoutEmoji(summary.Overview, 900);
+                var embed = new EmbedProperties()
+                    .WithTitle(DiscordText.SanitizeWithoutEmoji(member.Profile, 200))
+                    .WithFields([
+                        Field(
+                            "Travaux terminés",
+                            member.Completed,
+                            "Aucun travail terminé déclaré."
+                        ),
+                        Field(
+                            "Travaux en cours",
+                            member.InProgress,
+                            "Aucun travail en cours déclaré."
+                        ),
+                        Field("Blocages", member.Blockers, "Aucun blocage signalé."),
+                        Field(
+                            "Points de vigilance",
+                            member.Attention,
+                            "Aucun point de vigilance signalé."
+                        ),
+                    ]);
+                return new ActivitySummaryPage(content, [embed]);
+            })
+            .ToArray();
     }
 
+    private static EmbedFieldProperties Field(string name, string value, string emptyMessage) =>
+        new EmbedFieldProperties()
+            .WithName(name)
+            .WithValue(
+                string.IsNullOrWhiteSpace(value)
+                    ? emptyMessage
+                    : DiscordText.SanitizeWithoutEmoji(value, 900)
+            )
+            .WithInline(false);
+
     private static string Marker(DateOnly date, int index) =>
-        $"[rustkins-activity-summary:{date:yyyyMMdd}:{index}]";
+        $"Synthèse du {date:dd/MM/yyyy} — page {index + 1}";
 }
+
+public sealed record ActivitySummaryPage(string Content, IReadOnlyList<EmbedProperties> Embeds);

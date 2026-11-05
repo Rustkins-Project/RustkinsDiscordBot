@@ -60,6 +60,17 @@ public sealed class ActivityDigestWorker(
         var timeZone = TimeZoneInfo.FindSystemTimeZoneById(configuration.TimeZoneId);
         var localDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, timeZone).DateTime);
         var markerSince = DailyActivitySchedule.StartOfDay(localDate, timeZone);
+        var publicationTime = new TimeOnly(configuration.Hour, configuration.Minute);
+        var windowEnd = DailyActivitySchedule.AtLocalTime(localDate, publicationTime, timeZone);
+        var recentPeriod = TimeSpan.FromHours(configuration.RecentHours);
+        var windowStart =
+            configuration.RecentHours == 24
+                ? DailyActivitySchedule.AtLocalTime(
+                    localDate.AddDays(-1),
+                    publicationTime,
+                    timeZone
+                )
+                : TimeZoneInfo.ConvertTime(windowEnd.Subtract(recentPeriod), timeZone);
         await using var scope = scopes.CreateAsyncScope();
         await scope
             .ServiceProvider.GetRequiredService<ActivityDigestCoordinator>()
@@ -67,8 +78,10 @@ public sealed class ActivityDigestWorker(
                 localDate,
                 now,
                 markerSince,
-                TimeSpan.FromHours(configuration.RecentHours),
-                cancellationToken
+                recentPeriod,
+                cancellationToken,
+                windowStart,
+                windowEnd
             );
     }
 }

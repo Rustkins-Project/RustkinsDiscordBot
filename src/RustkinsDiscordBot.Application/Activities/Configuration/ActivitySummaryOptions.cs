@@ -14,6 +14,6 @@ public sealed class OllamaSummaryOptions
 {
     public string BaseAddress { get; set; } = "http://localhost:11434/";
     public string Model { get; set; } = "qwen3:4b";
-    public int TimeoutSeconds { get; set; } = 180;
-    public int MaxOutputTokens { get; set; } = 600;
+    public int TimeoutSeconds { get; set; } = 360;
+    public int MaxOutputTokens { get; set; } = 1_200;
 }

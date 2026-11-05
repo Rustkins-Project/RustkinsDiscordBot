@@ -1,9 +1,17 @@
 namespace RustkinsDiscordBot.Application.Activities.Models;
 
 public sealed record ActivityDailySummary(
+    DateOnly ActivityDate,
     string Overview,
-    IReadOnlyList<string> Completed,
-    IReadOnlyList<string> InProgress,
-    IReadOnlyList<string> Blockers,
-    IReadOnlyList<string> Attention
+    IReadOnlyList<ActivityMemberSummary> Members,
+    DateTimeOffset? PeriodStart = null,
+    DateTimeOffset? PeriodEnd = null
+);
+
+public sealed record ActivityMemberSummary(
+    string Profile,
+    string Completed,
+    string InProgress,
+    string Blockers,
+    string Attention
 );
