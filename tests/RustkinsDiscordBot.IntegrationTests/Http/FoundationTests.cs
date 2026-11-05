@@ -25,38 +25,11 @@ using RustkinsDiscordBot.Application.Team;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
-namespace RustkinsDiscordBot.UnitTests;
+namespace RustkinsDiscordBot.IntegrationTests;
 
 public sealed class FoundationTests
 {
     private const string ServiceToken = "test-service-token-with-at-least-32-chars";
-
-    [Fact]
-    public void TeamDirectory_DuplicateLogin_RejectsConfiguration()
-    {
-        Assert.Throws<ArgumentException>(() =>
-            new TeamDirectory([
-                new TeamMemberInput(200, "alice"),
-                new TeamMemberInput(201, "bob"),
-                new TeamMemberInput(202, "ALICE"),
-            ])
-        );
-    }
-
-    [Fact]
-    public void TeamDirectory_ConfiguredMember_MapsLoginAndAllowsValidation()
-    {
-        var directory = new TeamDirectory([
-            new TeamMemberInput(200, "alice"),
-            new TeamMemberInput(201, "bob"),
-            new TeamMemberInput(202, "charlie"),
-        ]);
-
-        Assert.Equal(3, directory.Count);
-        Assert.Equal((ulong)200, directory.FindDiscordId("ALICE"));
-        Assert.True(directory.CanValidateAnswer(201));
-        Assert.False(directory.CanValidateAnswer(999));
-    }
 
     [Fact]
     public async Task InternalStatus_InvalidCredentials_ReturnsUnauthorizedProblem()

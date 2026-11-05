@@ -1,16 +1,7 @@
-using System.Net;
-using System.Text;
-using Microsoft.Data.Sqlite;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Api.Activities;
 using RustkinsDiscordBot.Application.Activities;
-using RustkinsDiscordBot.Application.Activities.Configuration;
 using RustkinsDiscordBot.Application.Activities.Contracts;
 using RustkinsDiscordBot.Application.Activities.Models;
-using RustkinsDiscordBot.Infrastructure;
-using RustkinsDiscordBot.Infrastructure.Activities;
-using RustkinsDiscordBot.Infrastructure.GitHub;
 
 namespace RustkinsDiscordBot.UnitTests;
 
@@ -362,86 +353,6 @@ public sealed class ActivityDigestTests
         );
     }
 
-    [Fact]
-    public async Task GitHubSource_ReadsMarkdownActivityFrontmatterFromRepositoryTree()
-    {
-        using var handler = new ActivityHandler();
-        using var client = new HttpClient(handler)
-        {
-            BaseAddress = new Uri("https://api.github.com/"),
-        };
-        var source = new GitHubProjectActivitySource(
-            new GitHubApiClient(client, new TokenProvider()),
-            Options.Create(
-                new ActivityDigestOptions
-                {
-                    Repository = "Rustkins-Project/RustkinsActivity",
-                    Branch = "main",
-                }
-            )
-        );
-
-        var activity = Assert.Single(await source.GetAsync(default));
-
-        Assert.Equal("activity-123", activity.Id);
-        Assert.Equal("Alexis", activity.Profile);
-        Assert.Equal("Corriger le rapport", activity.Title);
-        Assert.Equal("bugfix", activity.Type);
-        Assert.Equal("in_progress", activity.Status);
-        Assert.Equal("Corriger la génération du rapport.", activity.Summary);
-        Assert.Contains("Tests ajoutés", activity.Journal);
-        Assert.Equal("Attente de la validation humaine.", activity.Blockers);
-        Assert.Equal("Les tests passent.", activity.Result);
-        Assert.Contains(
-            handler.Paths,
-            path => path.EndsWith("/git/trees/main?recursive=1", StringComparison.Ordinal)
-        );
-        Assert.Contains(
-            handler.Paths,
-            path => path.EndsWith("/git/blobs/abc123", StringComparison.Ordinal)
-        );
-    }
-
-    [Fact]
-    public async Task SqliteStore_PersistsTheExactSnapshotAndPublicationState()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        await connection.OpenAsync();
-        await using var db = new BotDbContext(
-            new DbContextOptionsBuilder<BotDbContext>().UseSqlite(connection).Options
-        );
-        await db.Database.MigrateAsync();
-        var store = new SqliteActivityDigestStore(db);
-        var digest = new ActivityDigest(
-            new DateOnly(2026, 11, 4),
-            Now.AddHours(-24),
-            Now.AddHours(-8),
-            [Activity("persisted", "Alexis", "in_progress", Now)]
-        );
-
-        await store.CreateAsync(digest, default);
-        var pending = await store.GetAsync(digest.ReportDate, default);
-        await store.MarkPublishedAsync(digest.ReportDate, default);
-        var summary = new ActivityDailySummary(
-            digest.ReportDate.AddDays(-1),
-            "Vue d'ensemble",
-            [new ActivityMemberSummary("Alexis", "Livré", "", "", "")]
-        );
-        await store.SaveSummaryAsync(digest.ReportDate, summary, default);
-        await store.MarkSummaryPublishedAsync(digest.ReportDate, default);
-        var published = await store.GetAsync(digest.ReportDate, default);
-
-        Assert.False(pending?.Published);
-        Assert.Equal(digest.ReportDate, pending?.Digest.ReportDate);
-        Assert.Equal(digest.RecentSince, pending?.Digest.RecentSince);
-        Assert.Equal(digest.MarkerSince, pending?.Digest.MarkerSince);
-        Assert.Equal("persisted", Assert.Single(pending!.Digest.Activities).Id);
-        Assert.True(published?.Published);
-        Assert.Equal("persisted", Assert.Single(published!.Digest.Activities).Id);
-        Assert.True(published.SummaryPublished);
-        Assert.Equal("Vue d'ensemble", published.Summary?.Overview);
-    }
-
     private static ActivityDigestCoordinator Coordinator(
         IProjectActivitySource source,
         IActivityDigestStore store,
@@ -580,76 +491,6 @@ public sealed class ActivityDigestTests
             if (FailuresRemaining-- > 0)
                 throw new InvalidOperationException("Discord unavailable");
             return Task.CompletedTask;
-        }
-    }
-
-    private sealed class TokenProvider : IGitHubInstallationTokenProvider
-    {
-        public Task<string> GetTokenAsync(CancellationToken cancellationToken) =>
-            Task.FromResult("test-token");
-    }
-
-    private sealed class ActivityHandler : HttpMessageHandler
-    {
-        private const string Markdown = """
-            ---
-            id: "activity-123"
-            title: "Corriger le rapport"
-            profile: "Alexis"
-            author: "alexis"
-            agent: "codex"
-            repository: "Rustkins-Project/RustkinsDiscordBot"
-            type: "bugfix"
-            status: "in_progress"
-            work_item_id: null
-            started_at: "2026-11-04T07:00:00Z"
-            updated_at: "2026-11-04T08:00:00Z"
-            finished_at: null
-            pull_requests: []
-            ---
-
-            # Corriger le rapport
-
-            ## Résumé
-
-            Corriger la génération du rapport.
-
-            ## Journal
-
-            - Tests ajoutés.
-
-            ## Blocages et dépendances
-
-            Attente de la validation humaine.
-
-            ## Résultat et vérifications
-
-            Les tests passent.
-            """;
-
-        public List<string> Paths { get; } = [];
-
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request,
-            CancellationToken cancellationToken
-        )
-        {
-            var path = request.RequestUri!.PathAndQuery;
-            Paths.Add(path);
-            var json = path switch
-            {
-                var value when value.Contains("/git/trees/main", StringComparison.Ordinal) =>
-                    "{\"truncated\":false,\"tree\":[{\"path\":\"README.md\",\"type\":\"blob\",\"sha\":\"readme\"},{\"path\":\"activities/2026/11/Alexis/activity-123.md\",\"type\":\"blob\",\"sha\":\"abc123\"}]}",
-                var value when value.Contains("/git/blobs/abc123", StringComparison.Ordinal) =>
-                    $"{{\"encoding\":\"base64\",\"content\":\"{Convert.ToBase64String(Encoding.UTF8.GetBytes(Markdown))}\"}}",
-                _ => throw new InvalidOperationException(path),
-            };
-            return Task.FromResult(
-                new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(json, Encoding.UTF8, "application/json"),
-                }
-            );
         }
     }
 }

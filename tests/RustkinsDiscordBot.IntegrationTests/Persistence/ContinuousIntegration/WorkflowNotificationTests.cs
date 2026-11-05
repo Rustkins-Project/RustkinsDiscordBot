@@ -8,30 +8,10 @@ using RustkinsDiscordBot.Domain.ContinuousIntegration;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.ContinuousIntegration;
 
-namespace RustkinsDiscordBot.UnitTests;
+namespace RustkinsDiscordBot.IntegrationTests;
 
 public sealed class WorkflowNotificationTests
 {
-    [Fact]
-    public void DiscordMessage_ContainsJobNamesAndLinkWithinLimit()
-    {
-        var notification = new WorkflowNotification(
-            Guid.NewGuid(),
-            Run(2, 1, "failure"),
-            WorkflowNotificationKind.Failure,
-            Enumerable
-                .Range(0, 40)
-                .Select(index => $"failed-job-{index}-" + new string('x', 100))
-                .ToArray()
-        );
-        var content = DiscordWorkflowMessages.Format(notification);
-        Assert.Contains("failed-job-0", content);
-        Assert.Contains("https://github.com/Rustkins/bot/actions/runs/102", content);
-        Assert.Contains("jobs (voir GitHub)", content);
-        Assert.True(content.Length <= 2000);
-        Assert.EndsWith($"[rustkins-ci:{notification.Id:N}]", content);
-    }
-
     [Fact]
     public async Task FirstFailureAndRecovery_AreDurableAndIgnoreDuplicateOrOlderRuns()
     {
