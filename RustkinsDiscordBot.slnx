@@ -6,6 +6,7 @@
     <Project Path="src/RustkinsDiscordBot.Infrastructure/RustkinsDiscordBot.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/RustkinsDiscordBot.IntegrationTests/RustkinsDiscordBot.IntegrationTests.csproj" />
     <Project Path="tests/RustkinsDiscordBot.Tests/RustkinsDiscordBot.Tests.csproj" />
   </Folder>
 </Solution>
