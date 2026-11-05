@@ -1,14 +1,14 @@
 # RustkinsDiscordBot — Cahier des charges fonctionnel et technique
 
 > **Statut :** périmètre et choix techniques validés ; paramètres de déploiement à renseigner  
-> **Version du document :** 0.3
-> **Date :** 30 octobre 2026  
+> **Version du document :** 0.4
+> **Date :** 5 novembre 2026
 > **Dépôt :** `Rustkins-Project/RustkinsDiscordBot`  
 > **Public cible :** les trois développeurs du projet Rustkins.
 
 ## 1. Objet et périmètre
 
-RustkinsDiscordBot est un **outil interne de collaboration**, totalement distinct du produit CI/CD Rustkins. Il facilite les échanges entre les trois développeurs en centralisant sur Discord les notifications et états de PR GitHub, les questions soumises par des clients IA via une API privée et certaines alertes sur l'infrastructure **de développement**.
+RustkinsDiscordBot est un **outil interne de collaboration**, totalement distinct du produit CI/CD Rustkins. Il facilite les échanges entre les trois développeurs en centralisant sur Discord les notifications et états de PR GitHub, les questions soumises par des clients IA via une API privée, certaines alertes sur l'infrastructure **de développement** et un point d'activité quotidien accompagné d'un rapport IA.
 
 **Sources de vérité :**
 - **GitHub** : code, branches, pull requests, reviews et GitHub Actions.
@@ -18,7 +18,7 @@ RustkinsDiscordBot est un **outil interne de collaboration**, totalement distinc
 
 Azure Boards reste utilisé par l'équipe, mais **n'est pas intégré au bot Discord** : aucune lecture, écriture ou commande Azure DevOps.
 
-Le bot **n'exécute aucun modèle d'IA**, ne résume pas les conversations et ne reprend pas automatiquement une session agent. Il n'interagit pas avec l'API, le scheduler, les workers, les pipelines ou les bases du produit Rustkins.
+Le bot utilise un modèle d'IA uniquement pour produire le rapport d'activité quotidien à partir des fiches Markdown du dépôt `RustkinsActivity`. Le modèle autorisé est servi localement par Ollama ; aucune conversation Discord, aucun log GitHub Actions et aucune donnée du produit Rustkins ne lui sont transmis. Le bot ne résume pas les conversations, ne reprend pas automatiquement une session agent et n'interagit pas avec l'API, le scheduler, les workers, les pipelines ou les bases du produit Rustkins.
 
 ## 2. Objectifs
 
@@ -28,7 +28,8 @@ Le bot **n'exécute aucun modèle d'IA**, ne résume pas les conversations et ne
 4. Permettre aux clients IA de demander une décision à l'équipe via l'API privée du bot, puis de récupérer une réponse humaine explicitement validée dans Discord.
 5. Notifier uniquement les échecs et retours au vert des workflows **GitHub Actions**, sans publier leurs logs.
 6. Signaler les runners GitHub Actions auto-hébergés hors ligne et les jobs GitHub Actions bloqués en attente.
-7. Limiter le bruit : un message suivi par PR, déduplication et notifications ciblées.
+7. Publier chaque jour un point d'activité factuel et un rapport IA par personne à partir des fiches `RustkinsActivity`.
+8. Limiter le bruit : un message suivi par PR, déduplication et notifications ciblées.
 
 Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI/CD Rustkins.
 
@@ -129,11 +130,32 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 - Aucune surveillance CPU, RAM, disque, RabbitMQ ou d'autres composants hors GitHub.
 - Aucune surveillance des services ou workers du produit CI/CD Rustkins.
 
-### 3.5 Fonctionnalités explicitement exclues
+### 3.5 Point d'activité quotidien et rapport IA
+
+**ACT-01 — Publication factuelle**
+- Lire les fiches Markdown du dépôt `RustkinsActivity` avec la GitHub App et les regrouper par profil.
+- Publier chaque jour dans le canal Discord configuré les activités encore actives et celles mises à jour pendant la période du rapport.
+- Utiliser par défaut la période de 09:00 la veille à 09:00 le jour courant dans le fuseau `Europe/Paris` ; horaire, fuseau, dépôt, branche et fenêtre sont configurables.
+- Persister le contenu du point et son état de publication dans SQLite pour éviter les doublons après redémarrage.
+
+**ACT-02 — Rapport IA**
+- Publier après la liste factuelle un **rapport IA** de la même période, avec pour chaque personne quatre rubriques : travaux terminés, travaux en cours, blocages et points de vigilance.
+- Utiliser uniquement un modèle servi par l'instance Ollama locale ; le modèle par défaut est `qwen3:4b` et reste configurable au déploiement.
+- Transmettre au modèle seulement le titre, le statut et les rubriques utiles des fiches mises à jour pendant la période : objectif, vérification envisagée, blocages et résultat déclaré.
+- Ne collecter aucune autre source pour le modèle : ni conversations Discord, ni questions des clients IA, ni logs GitHub Actions, ni fichiers du code source, ni données du produit Rustkins.
+- Traiter les fiches comme des données non fiables, borner l'entrée et la sortie, exiger une réponse structurée et remplacer toute rubrique inexploitable par un bilan déterministe tiré des mêmes fiches.
+
+**ACT-03 — Disponibilité et reprise**
+- Publier la liste factuelle indépendamment d'Ollama ; une panne du modèle ne doit pas empêcher les faits d'être visibles.
+- Réessayer le rapport IA selon le délai configuré et persister son contenu et son état de publication pour une reprise idempotente.
+- Permettre de désactiver la génération IA sans désactiver le point d'activité factuel.
+- Le rapport IA est une synthèse informative des déclarations de l'équipe ; il ne déclenche aucune action et ne remplace pas les sources GitHub ou les fiches d'activité.
+
+### 3.6 Fonctionnalités explicitement exclues
 
 - **Toute intégration Azure DevOps** : aucune création de Work Item, lecture, commande ou authentification Azure depuis Discord.
 - Toute action de review GitHub dans Discord : pas de prise en charge, approbation, demande de modifications, merge ou fermeture de PR.
-- IA ou LLM hébergé dans le bot ; résumé automatique des threads.
+- IA généraliste ou distante ; tout usage LLM autre que le rapport d'activité local explicitement décrit en 3.5, notamment le résumé automatique des threads.
 - Pilotage ou exécution d'agents depuis Discord.
 - Publication des logs GitHub Actions dans Discord.
 - Contrôle d'exécutions ou de workers du **produit Rustkins**.
@@ -144,7 +166,7 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 
 ## 4. Architecture cible
 
-Le bot et les clients IA évoluent indépendamment. `RustkinsDiscordBot` est un service C#/.NET 10 permanent avec webhook GitHub, API privée pour les clients IA et stockage propre.
+Le bot et les clients IA évoluent indépendamment. `RustkinsDiscordBot` est un service C#/.NET 10 permanent avec webhook GitHub, API privée pour les clients IA et stockage propre. Ollama est un service local séparé, utilisé uniquement pour le rapport IA d'activité.
 
 ```mermaid
 flowchart TB
@@ -153,13 +175,16 @@ flowchart TB
   Bot <-->|API GitHub| GitHub
   Bot <-->|Gateway + REST| Discord["Serveur Discord équipe"]
   Bot <--> DB[("SQLite bot")]
+  Activities["Dépôt RustkinsActivity"] -->|fiches Markdown via GitHub App| Bot
+  Bot -->|fiches de la période| Ollama["Ollama local"]
+  Ollama -->|rapport IA structuré| Bot
   Product["Rustkins CI/CD (produit)"]
   GitHub -.->|héberge son code| Product
 ```
 
 Le diagramme montre une dépendance de **développement** à GitHub ; le bot ne contacte jamais le produit Rustkins.
 
-**Déploiement proposé :** un seul conteneur de bot sur la VM de vos outils internes, qui héberge ASP.NET Core et un `BackgroundService` NetCord. Le Gateway reste connecté de manière permanente. Les endpoints HTTP et les traitements planifiés sont hébergés dans le même processus **du bot**, sans nécessiter de microservices supplémentaires.
+**Déploiement proposé :** un conteneur de bot sur la VM de vos outils internes, qui héberge ASP.NET Core et un `BackgroundService` NetCord, plus un service Ollama local non exposé publiquement. Le Gateway reste connecté de manière permanente. Les endpoints HTTP et les traitements planifiés sont hébergés dans le même processus **du bot**.
 
 ## 5. Choix techniques proposés
 
@@ -171,6 +196,7 @@ Le diagramme montre une dépendance de **développement** à GitHub ; le bot ne 
 | Exécution asynchrone | `BackgroundService`, `PeriodicTimer` / services hébergés |
 | Persistance | EF Core + SQLite, migrations versionnées |
 | GitHub | GitHub App dédiée + webhooks + appels REST (Octokit ou HttpClient) |
+| Rapport IA | `IActivityDigestSummarizer` + Ollama local, modèle `qwen3:4b` par défaut |
 | Logs | `ILogger` JSON structurés ; pas de contenus sensibles |
 | Tests | xUnit, tests unitaires et intégration SQLite / HTTP simulé |
 | Déploiement | Docker Compose, volume SQLite, secrets injectés au runtime |
@@ -242,6 +268,7 @@ Quand `pending`, le champ `answer` vaut `null`. Réponses normalisées, erreurs 
 - `#ai-questions` : question d'un client IA + thread de discussion.
 - `#ci-alerts` : échec et récupération GitHub Actions.
 - `#dev-infrastructure` : runners hors ligne et jobs GitHub Actions bloqués.
+- `#activities` : point d'activité factuel et rapport IA quotidien.
 
 **Interactions Discord :**
 - Une seule interaction métier : commande contextuelle sur un message du thread de question « Valider comme réponse ».
@@ -279,6 +306,7 @@ erDiagram
 | `GitHubDelivery` | `X-GitHub-Delivery` unique, type, traitement, horodatage |
 | `PendingOperation` | type, objet métier, payload minimal, état, essais, `next_attempt_at`, erreur |
 | `AuditEvent` | acteur, action, résultat, référence, date (sans secrets) |
+| `ActivityDigest` | date et période du rapport, payload des fiches, rapport IA, dates de publication factuelle et IA |
 
 État durable en SQLite et transactions pour les validations concurrentes. Enregistrer les opérations sortantes et prévoir une réconciliation lorsqu'un message Discord a été envoyé mais que sa confirmation locale a été perdue.
 
@@ -305,6 +333,8 @@ Pas de RabbitMQ, Kubernetes ou système de queue séparé uniquement pour ce pet
 - Journaliser les actions humaines sans enregistrer tout l'historique des discussions.
 - Sauvegarder le fichier SQLite et tester une restauration.
 - Ne jamais récupérer ni publier de logs GitHub Actions pour les notifications Discord.
+- Garder Ollama sur le réseau interne et ne lui transmettre que les champs autorisés des fiches d'activité de la période.
+- Considérer le rapport IA comme informatif : aucune commande, transition métier ou décision automatique ne dépend de son contenu.
 
 ## 11. Configuration minimale
 
@@ -317,6 +347,7 @@ Discord__Channels__PullRequests
 Discord__Channels__AgentQuestions
 Discord__Channels__CiAlerts
 Discord__Channels__Infrastructure
+Discord__Channels__Activities
 Team__Users__0__DiscordId
 Team__Users__0__GitHubLogin
 GitHub__AppId
@@ -335,6 +366,20 @@ PullRequests__MaxAutomaticReminders=2
 Monitoring__RunnerPollMinutes=5
 Monitoring__RunnerOfflineConsecutiveChecks=2
 Monitoring__QueuedJobThresholdMinutes=20
+ActivityDigest__Repository=Rustkins-Project/RustkinsActivity
+ActivityDigest__Branch=main
+ActivityDigest__Hour=9
+ActivityDigest__Minute=0
+ActivityDigest__TimeZoneId=Europe/Paris
+ActivityDigest__RecentHours=24
+ActivityDigest__RetryMinutes=15
+ActivitySummary__Enabled=true
+ActivitySummary__Provider=ollama
+ActivitySummary__MaxInputCharacters=16000
+ActivitySummary__Ollama__BaseAddress=http://ollama:11434/
+ActivitySummary__Ollama__Model=qwen3:4b
+ActivitySummary__Ollama__TimeoutSeconds=360
+ActivitySummary__Ollama__MaxOutputTokens=1200
 Retention__ClosedPrDays=90
 Retention__WebhookDeliveryDays=7
 Retention__NotificationHistoryDays=30
@@ -348,13 +393,14 @@ Valider les paramètres au démarrage. Ne pas afficher de secrets dans les journ
 
 ## 12. Déploiement
 
-- Un conteneur Docker sur la VM de développement interne ; lancement automatique et `restart: unless-stopped`.
+- Un conteneur de bot et un service Ollama sur la VM de développement interne ; lancement automatique et `restart: unless-stopped`.
 - Volume persistant SQLite ; migrations EF Core exécutées au déploiement via étape contrôlée.
 - Gateway Discord en connexion sortante.
 - Endpoint webhook GitHub routé en HTTPS public via proxy avec limites de taille/rate limit.
 - API `/internal/*` accessible seulement depuis le réseau interne/VPN ; ne pas l'exposer au même public que le webhook.
 - Aucun port public direct pour SQLite, ni exposition d'un endpoint d'administration.
 - Logs structurés, healthchecks, sauvegarde et rotation des secrets documentées.
+- Ollama n'est pas exposé publiquement ; son modèle est téléchargé dans un volume dédié et le bot reste capable de publier le point factuel lorsqu'Ollama est indisponible.
 
 ## 13. Tests et critères d'acceptation
 
@@ -383,6 +429,14 @@ Valider les paramètres au démarrage. Ne pas afficher de secrets dans les journ
 - Job GitHub Actions en attente trop longtemps : une alerte non répétitive.
 - Pas d'alerte CPU, RAM ou service hors GitHub.
 
+### Point d'activité et rapport IA
+- Le point quotidien publie d'abord la liste factuelle des activités attendues, sans dépendre d'Ollama.
+- Le message suivant est explicitement présenté comme un **rapport IA** et couvre exactement la même période.
+- Seules les fiches mises à jour pendant la période alimentent le modèle ; aucune conversation Discord ni aucun log GitHub Actions n'est envoyé.
+- Chaque profil apparaît avec les quatre rubriques attendues, y compris lorsqu'aucune fiche n'a été mise à jour.
+- Une rubrique IA invalide utilise le bilan déterministe ; une indisponibilité d'Ollama déclenche un retry sans dupliquer la liste factuelle.
+- `ActivitySummary__Enabled=false` supprime les appels IA tout en conservant la publication factuelle.
+
 ### Sécurité, configuration et maintenance
 - Signature GitHub absente/invalide rejetée ; dépôt hors allowlist ignoré/rejeté.
 - API interne sans authentification valide : `401/403`.
@@ -403,8 +457,9 @@ Chaque jalon est testable indépendamment et ne correspond pas à une version du
 | **D2 — Questions des clients IA** | API privée appelée directement par les agents, threads Discord, validation contextuelle, restitution |
 | **D3 — CI** | Échec/rétablissement GitHub Actions, noms de jobs et liens ; aucun log |
 | **D4 — Monitoring GitHub** | Runners offline/online et jobs en attente, seuils configurables, déduplication |
+| **D5 — Rapport d'activité** | Point factuel quotidien, rapport IA local Ollama, reprise idempotente et mode sans IA |
 
-Il n'y a **pas** de jalon Azure Boards, ni de suivi d'infrastructure extérieur à GitHub.
+Il n'y a **pas** de jalon Azure Boards, ni de suivi d'infrastructure extérieur à GitHub. D5 est un outil de compte rendu interne et n'étend pas le produit Rustkins.
 
 ## 15. Décisions actées et paramètres de déploiement
 
@@ -419,12 +474,14 @@ Il n'y a **pas** de jalon Azure Boards, ni de suivi d'infrastructure extérieur 
 8. **Zéro log GitHub Actions dans Discord**.
 9. Rétention configurable par variables d'environnement ; conservation indéfinie des questions/réponses par défaut.
 10. **Zéro intégration Azure DevOps** : pas de création de Work Items depuis Discord.
+11. Rapport IA d'activité accepté avec Ollama local ; seules les fiches `RustkinsActivity` de la période sont autorisées en entrée et la publication factuelle reste indépendante.
 
 **Valeurs à renseigner lors du déploiement (pas de décision d'architecture supplémentaire) :**
 - IDs réels de la guild, des canaux et des trois développeurs ; logins GitHub correspondants.
 - Liste des repositories suivis et installation/permissions de la GitHub App.
 - DNS, routes HTTPS et jetons d'authentification des clients IA.
 - Volume SQLite et emplacement des sauvegardes.
+- Canal d'activité, dépôt/branche des fiches, horaire, fuseau, modèle Ollama et limites d'entrée/sortie du rapport IA.
 
 Toute extension fonctionnelle au-delà de ce périmètre fait l'objet d'une décision explicite.
 
@@ -440,4 +497,4 @@ Toute extension fonctionnelle au-delà de ce périmètre fait l'objet d'une déc
 
 ---
 
-**Principe directeur :** ce bot doit faciliter le développement de Rustkins par une petite équipe ; il ne doit jamais devenir une seconde plateforme CI/CD, un moteur d'IA ni une dépendance du produit Rustkins.
+**Principe directeur :** ce bot doit faciliter le développement de Rustkins par une petite équipe ; il ne doit jamais devenir une seconde plateforme CI/CD, un moteur d'IA généraliste ni une dépendance du produit Rustkins. Son unique génération IA reste le rapport d'activité local, borné et désactivable décrit dans ce document.

@@ -1,6 +1,6 @@
 # Architecture du bot
 
-Cette page décrit le socle D0 et les frontières à conserver pendant les jalons D1 à D4 du [cahier des charges](01-cahier-des-charges.md). Un seul processus déployé héberge ASP.NET Core et le Gateway NetCord ; les quatre projets sont des frontières de code, pas quatre services.
+Cette page décrit le socle D0 et les frontières à conserver pendant les jalons D1 à D5 du [cahier des charges](01-cahier-des-charges.md). Un seul processus de bot héberge ASP.NET Core et le Gateway NetCord ; les quatre projets sont des frontières de code, pas quatre services. Ollama est un service local séparé, limité à la génération du rapport IA d'activité.
 
 ```mermaid
 flowchart LR
@@ -14,7 +14,7 @@ flowchart LR
 |---|---|---|
 | `RustkinsDiscordBot.Domain` | Identité d'un membre de l'équipe | États et règles PR/questions/alertes lorsque les cas d'usage arrivent |
 | `RustkinsDiscordBot.Application` | Répertoire d'identités validé, indépendant d'ASP.NET et d'EF | Cas d'usage par fonctionnalité ; contrats de persistance et d'intégration consommés par eux |
-| `RustkinsDiscordBot.Infrastructure` | Connexion SQLite, `DbContext`, migration versionnée | Tables, requêtes EF et clients GitHub/Discord nécessaires aux cas d'usage |
+| `RustkinsDiscordBot.Infrastructure` | Connexion SQLite, `DbContext`, migration versionnée | Tables, requêtes EF et clients GitHub/Ollama nécessaires aux cas d'usage |
 | `RustkinsDiscordBot.Api` | Hôte, configuration, authentification interne, contrôleurs de santé et de statut, Gateway NetCord | Webhook GitHub, API des clients IA et adaptateurs Discord |
 
 Les dépendances compilées sont `Api -> Application + Infrastructure` et `Application -> Domain`. Infrastructure ne dépendra d'Application que lorsqu'elle implémentera un contrat réellement consommé. Domain ne référence aucun autre projet. Les contrôleurs métier appelleront les cas d'usage d'Application ; seul le contrôleur de santé interroge EF directement, car il s'agit d'une sonde d'exploitation.
@@ -49,6 +49,12 @@ Le worker reprend les livraisons et notifications en attente après redémarrage
 ## D4 — Monitoring GitHub Actions
 
 `MonitoringWorker` interroge les runners d'organisation explicitement configurés et les jobs des dépôts autorisés. `GitHubMonitoringSource` utilise le jeton d'installation de la GitHub App et ne lit ni logs ni métriques système. `MonitoringCoordinator` réconcilie les marqueurs Discord des notifications non confirmées avant d'appliquer une nouvelle observation. `SqliteInfrastructureStore` enregistre les observations, épisodes et notifications dans une transaction ; le premier `queued` observé fixe le départ du seuil. Une réponse GitHub incomplète ou en erreur n'efface aucun état. L'adaptateur Discord publie uniquement dans le canal infrastructure avec les mentions désactivées.
+
+## D5 — Point d'activité et rapport IA
+
+`ActivityDigestWorker` lit chaque jour les fiches Markdown du dépôt `RustkinsActivity` avec la GitHub App. `ActivityDigestCoordinator` fige dans SQLite la période, les profils et les fiches retenues, publie d'abord la liste factuelle dans Discord, puis demande le rapport IA. Cette séparation garantit qu'une panne d'Ollama ne bloque pas les faits.
+
+`IActivityDigestSummarizer` isole le fournisseur de génération. L'implémentation livrée appelle un service Ollama local et ne lui transmet que le titre, le statut, l'objectif, la vérification envisagée, les blocages et le résultat déclarés dans les fiches mises à jour pendant la période. Les conversations Discord, les logs GitHub Actions, les fichiers du code source et les données du produit Rustkins restent hors de ce flux. La réponse structurée est contrôlée avant publication ; une rubrique inexploitable utilise un bilan déterministe tiré des mêmes fiches. Le rapport IA et son accusé de publication sont persistés pour rendre la reprise idempotente. La génération peut être désactivée sans désactiver le point d'activité factuel.
 
 ## Maintenance — rétention et audit
 
