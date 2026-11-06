@@ -25,25 +25,7 @@ public sealed class SqliteRetentionStore(BotDbContext db)
                 cancellationToken
             );
         var closedCutoff = now.AddDays(-options.ClosedPrDays);
-        var expiredPullRequests = db.TrackedPullRequests.Where(row =>
-            (row.State == "closed" || row.State == "merged")
-            && row.ClosedAt < closedCutoff
-            && !db.GitHubDeliveries.Any(delivery =>
-                delivery.RepositoryId == row.RepositoryId
-                && delivery.Number == row.Number
-                && delivery.State == DurableQueueState.Pending.ToValue()
-            )
-        );
-        await DeleteInBatchesAsync(
-            db.PullRequestReminders.Where(reminder =>
-                expiredPullRequests.Any(pullRequest =>
-                    pullRequest.RepositoryId == reminder.RepositoryId
-                    && pullRequest.Number == reminder.Number
-                )
-            ),
-            cancellationToken
-        );
-        await DeleteInBatchesAsync(expiredPullRequests, cancellationToken);
+        await DeletePullRequestsInBatchesAsync(closedCutoff, cancellationToken);
 
         var deliveryCutoff = now.AddDays(-options.WebhookDeliveryDays);
         await DeleteInBatchesAsync(
@@ -128,5 +110,96 @@ public sealed class SqliteRetentionStore(BotDbContext db)
         where TEntity : class
     {
         while (await query.Take(BatchSize).ExecuteDeleteAsync(cancellationToken) == BatchSize) { }
+    }
+
+    private async Task DeletePullRequestsInBatchesAsync(
+        DateTimeOffset closedCutoff,
+        CancellationToken cancellationToken
+    )
+    {
+        await db.Database.OpenConnectionAsync(cancellationToken);
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                CREATE TEMP TABLE IF NOT EXISTS "RetentionPullRequestBatch" (
+                    "RepositoryId" INTEGER NOT NULL,
+                    "Number" INTEGER NOT NULL,
+                    PRIMARY KEY ("RepositoryId", "Number")
+                ) WITHOUT ROWID;
+                """,
+                cancellationToken
+            );
+
+            while (true)
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(
+                    cancellationToken
+                );
+                await db.Database.ExecuteSqlRawAsync(
+                    "DELETE FROM \"RetentionPullRequestBatch\";",
+                    cancellationToken
+                );
+
+                var selected = await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"""
+                    INSERT INTO "RetentionPullRequestBatch" ("RepositoryId", "Number")
+                    SELECT "pullRequest"."RepositoryId", "pullRequest"."Number"
+                    FROM "TrackedPullRequests" AS "pullRequest"
+                    WHERE "pullRequest"."State" IN ('closed', 'merged')
+                      AND "pullRequest"."ClosedAt" < {closedCutoff.ToUnixTimeMilliseconds()}
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM "GitHubDeliveries" AS "delivery"
+                          WHERE "delivery"."RepositoryId" = "pullRequest"."RepositoryId"
+                            AND "delivery"."Number" = "pullRequest"."Number"
+                            AND "delivery"."State" = {DurableQueueState.Pending.ToValue()}
+                      )
+                    ORDER BY "pullRequest"."RepositoryId", "pullRequest"."Number"
+                    LIMIT {BatchSize};
+                    """,
+                    cancellationToken
+                );
+
+                if (selected == 0)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                    return;
+                }
+
+                await db.Database.ExecuteSqlRawAsync(
+                    """
+                    DELETE FROM "PullRequestReminders"
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM "RetentionPullRequestBatch" AS "batch"
+                        WHERE "batch"."RepositoryId" = "PullRequestReminders"."RepositoryId"
+                          AND "batch"."Number" = "PullRequestReminders"."Number"
+                    );
+                    """,
+                    cancellationToken
+                );
+                await db.Database.ExecuteSqlRawAsync(
+                    """
+                    DELETE FROM "TrackedPullRequests"
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM "RetentionPullRequestBatch" AS "batch"
+                        WHERE "batch"."RepositoryId" = "TrackedPullRequests"."RepositoryId"
+                          AND "batch"."Number" = "TrackedPullRequests"."Number"
+                    );
+                    """,
+                    cancellationToken
+                );
+                await transaction.CommitAsync(cancellationToken);
+
+                if (selected < BatchSize)
+                    return;
+            }
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
     }
 }

@@ -1,4 +1,6 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 using RustkinsDiscordBot.Infrastructure.Retention;
@@ -307,6 +309,27 @@ public sealed class RetentionTests
             seed.AuditEvents.Add(
                 new AuditEventRow { Id = Guid.NewGuid(), OccurredAt = Now.AddDays(-1) }
             );
+            seed.TrackedPullRequests.AddRange(
+                Enumerable
+                    .Range(1, 505)
+                    .Select(number => new TrackedPrRow
+                    {
+                        RepositoryId = 42,
+                        Number = number,
+                        State = "closed",
+                        ClosedAt = Now.AddDays(-100),
+                    })
+            );
+            seed.PullRequestReminders.AddRange(
+                Enumerable
+                    .Range(1, 505)
+                    .Select(number => new PrReminderRow
+                    {
+                        RepositoryId = 42,
+                        Number = number,
+                        Ordinal = 1,
+                    })
+            );
             await seed.SaveChangesAsync();
         }
 
@@ -320,6 +343,47 @@ public sealed class RetentionTests
         await using var check = database.Context();
         Assert.Equal(1, await check.AuditEvents.CountAsync());
         Assert.Equal(Now.AddDays(-1), (await check.AuditEvents.SingleAsync()).OccurredAt);
+        Assert.Empty(await check.TrackedPullRequests.ToListAsync());
+        Assert.Empty(await check.PullRequestReminders.ToListAsync());
+    }
+
+    [Fact]
+    public async Task PullRequestBatch_RollsBackReminderDeletionWhenPullRequestDeletionFails()
+    {
+        await using var database = new SqliteTestDatabase("retention-atomic-pr-batch");
+        await database.MigrateAsync();
+        await using (var seed = database.Context())
+        {
+            seed.TrackedPullRequests.Add(
+                new TrackedPrRow
+                {
+                    RepositoryId = 42,
+                    Number = 1,
+                    State = "closed",
+                    ClosedAt = Now.AddDays(-100),
+                }
+            );
+            seed.PullRequestReminders.Add(
+                new PrReminderRow
+                {
+                    RepositoryId = 42,
+                    Number = 1,
+                    Ordinal = 1,
+                }
+            );
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var prune = database.Context(new FailPullRequestDeleteInterceptor()))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                new SqliteRetentionStore(prune).PruneAsync(Now, new RetentionOptions(), default)
+            );
+        }
+
+        await using var check = database.Context();
+        Assert.Equal(1, await check.TrackedPullRequests.CountAsync());
+        Assert.Equal(1, await check.PullRequestReminders.CountAsync());
     }
 
     [Fact]
@@ -386,5 +450,26 @@ public sealed class RetentionTests
         while (await reader.ReadAsync())
             details.Add(reader.GetString(3));
         return string.Join(Environment.NewLine, details);
+    }
+
+    private sealed class FailPullRequestDeleteInterceptor : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            if (
+                command.CommandText.StartsWith(
+                    "DELETE FROM \"TrackedPullRequests\"",
+                    StringComparison.Ordinal
+                )
+            )
+                throw new InvalidOperationException("Simulated pull-request deletion failure.");
+
+            return ValueTask.FromResult(result);
+        }
     }
 }
