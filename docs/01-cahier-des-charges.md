@@ -147,7 +147,9 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 
 **ACT-03 — Disponibilité et reprise**
 - Publier la liste factuelle indépendamment d'Ollama ; une panne du modèle ne doit pas empêcher les faits d'être visibles.
-- Réessayer le rapport IA selon le délai configuré et persister son contenu et son état de publication pour une reprise idempotente.
+- Persister pour les publications factuelle et synthétique la dernière tentative, la dernière erreur, la prochaine échéance et la date de succès, puis les exposer dans le statut interne.
+- Réessayer le rapport IA selon le délai configuré et persister son contenu et son état de publication pour une reprise idempotente ; ne pas limiter le nombre de retries des erreurs temporaires de synthèse.
+- Permettre à un administrateur de rejouer séparément une publication factuelle ou synthétique en échec après correction de sa cause.
 - Permettre de désactiver la génération IA sans désactiver le point d'activité factuel.
 - Le rapport IA est une synthèse informative des déclarations de l'équipe ; il ne déclenche aucune action et ne remplace pas les sources GitHub ou les fiches d'activité.
 

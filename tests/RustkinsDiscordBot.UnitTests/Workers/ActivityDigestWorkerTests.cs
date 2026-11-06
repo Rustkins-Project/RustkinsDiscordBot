@@ -27,7 +27,7 @@ public sealed class ActivityDigestWorkerTests
             new DisabledActivityDigestSummarizer(),
             new SummaryMessages()
         );
-        using var context = new WorkerTestContext(coordinator);
+        using var context = new WorkerTestContext(coordinator, store);
         var worker = new ActivityDigestWorker(
             context.Scopes,
             Options.Create(
@@ -62,6 +62,65 @@ public sealed class ActivityDigestWorkerTests
         Assert.True(store.Value?.Published);
     }
 
+    [Fact]
+    public async Task ProcessAsync_PersistsTheClassifiedFailureForTheDueStage()
+    {
+        var store = new Store();
+        var coordinator = new ActivityDigestCoordinator(
+            new FailingSource(),
+            store,
+            new Messages(),
+            new DisabledActivityDigestSummarizer(),
+            new SummaryMessages()
+        );
+        using var context = new WorkerTestContext(coordinator, store);
+        var worker = new ActivityDigestWorker(
+            context.Scopes,
+            Options.Create(new ActivityDigestOptions { TimeZoneId = "Europe/Paris", Hour = 9 }),
+            TestLogger<ActivityDigestWorker>.Instance,
+            new FixedTimeProvider(Now)
+        );
+
+        await worker.ProcessAsync(default);
+
+        Assert.Equal(ActivityDigestStage.Publication, store.FailedStage);
+        Assert.Equal("invalid_operation", store.LastError);
+        Assert.False(store.LastFailureRetryable);
+    }
+
+    [Fact]
+    public async Task ProcessAsync_PublishesHistoricalRequeuedWorkBeforeTodaysSchedule()
+    {
+        var historicalDate = new DateOnly(2026, 11, 4);
+        var digest = new ActivityDigest(
+            historicalDate,
+            Now.AddDays(-2),
+            Now.AddDays(-2),
+            [new ProjectActivity("1", "alice", "Work", "feature", "in_progress", Now)]
+        );
+        var store = new Store(new StoredActivityDigest(digest, false, null, false));
+        var messages = new Messages();
+        var coordinator = new ActivityDigestCoordinator(
+            new FailingSource(),
+            store,
+            messages,
+            new DisabledActivityDigestSummarizer(),
+            new SummaryMessages()
+        );
+        using var context = new WorkerTestContext(coordinator, store);
+        var worker = new ActivityDigestWorker(
+            context.Scopes,
+            Options.Create(new ActivityDigestOptions { TimeZoneId = "Europe/Paris", Hour = 23 }),
+            TestLogger<ActivityDigestWorker>.Instance,
+            new FixedTimeProvider(Now)
+        );
+
+        await worker.ProcessAsync(default);
+
+        Assert.True(store.Value?.Published);
+        Assert.Equal(historicalDate, Assert.Single(messages.ReportDates));
+    }
+
     private sealed class Source : IProjectActivitySource
     {
         public Task<IReadOnlyList<ProjectActivity>> GetAsync(CancellationToken cancellationToken) =>
@@ -70,10 +129,21 @@ public sealed class ActivityDigestWorkerTests
             ]);
     }
 
+    private sealed class FailingSource : IProjectActivitySource
+    {
+        public Task<IReadOnlyList<ProjectActivity>> GetAsync(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Invalid activity frontmatter");
+    }
+
     private sealed class Messages : IActivityDigestMessages
     {
-        public Task SendAsync(ActivityDigest digest, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
+        public List<DateOnly> ReportDates { get; } = [];
+
+        public Task SendAsync(ActivityDigest digest, CancellationToken cancellationToken)
+        {
+            ReportDates.Add(digest.ReportDate);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class SummaryMessages : IActivitySummaryMessages
@@ -85,9 +155,80 @@ public sealed class ActivityDigestWorkerTests
         ) => throw new NotSupportedException();
     }
 
-    private sealed class Store : IActivityDigestStore
+    private sealed class Store(StoredActivityDigest? value = null) : IActivityDigestStore
     {
-        public StoredActivityDigest? Value { get; private set; }
+        private bool _hasFailed;
+        public StoredActivityDigest? Value { get; private set; } = value;
+        public ActivityDigestStage? FailedStage { get; private set; }
+        public string? LastError { get; private set; }
+        public bool? LastFailureRetryable { get; private set; }
+
+        public Task<IReadOnlyList<ActivityDigestWorkItem>> GetDueStagesAsync(
+            DateOnly currentReportDate,
+            bool scheduleCurrentPublication,
+            DateTimeOffset now,
+            bool summaryEnabled,
+            CancellationToken cancellationToken
+        )
+        {
+            if (_hasFailed)
+                return Task.FromResult<IReadOnlyList<ActivityDigestWorkItem>>([]);
+            if (Value is null)
+                return Task.FromResult<IReadOnlyList<ActivityDigestWorkItem>>(
+                    scheduleCurrentPublication
+                        ?
+                        [
+                            new ActivityDigestWorkItem(
+                                currentReportDate,
+                                ActivityDigestStage.Publication
+                            ),
+                        ]
+                        : []
+                );
+            if (!Value.Published)
+                return Task.FromResult<IReadOnlyList<ActivityDigestWorkItem>>([
+                    new ActivityDigestWorkItem(
+                        Value.Digest.ReportDate,
+                        ActivityDigestStage.Publication
+                    ),
+                ]);
+            return Task.FromResult<IReadOnlyList<ActivityDigestWorkItem>>(
+                summaryEnabled && !Value.SummaryPublished
+                    ?
+                    [
+                        new ActivityDigestWorkItem(
+                            Value.Digest.ReportDate,
+                            ActivityDigestStage.Summary
+                        ),
+                    ]
+                    : []
+            );
+        }
+
+        public Task StartAttemptAsync(
+            DateOnly reportDate,
+            ActivityDigestStage stage,
+            DateTimeOffset now,
+            CancellationToken cancellationToken
+        ) => Task.CompletedTask;
+
+        public Task<bool> FailAttemptAsync(
+            DateOnly reportDate,
+            ActivityDigestStage stage,
+            DateTimeOffset now,
+            TimeSpan retryDelay,
+            string error,
+            bool retryable,
+            DateTimeOffset? retryNotBefore,
+            CancellationToken cancellationToken
+        )
+        {
+            _hasFailed = true;
+            FailedStage = stage;
+            LastError = error;
+            LastFailureRetryable = retryable;
+            return Task.FromResult(!retryable);
+        }
 
         public Task<StoredActivityDigest?> GetAsync(
             DateOnly reportDate,

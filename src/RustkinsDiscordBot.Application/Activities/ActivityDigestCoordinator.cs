@@ -11,7 +11,9 @@ public sealed class ActivityDigestCoordinator(
     IActivitySummaryMessages summaryMessages
 )
 {
-    public async Task PublishAsync(
+    public bool SummaryEnabled => summarizer.Enabled;
+
+    public async Task PublishDigestAsync(
         DateOnly reportDate,
         DateTimeOffset now,
         DateTimeOffset markerSince,
@@ -57,6 +59,15 @@ public sealed class ActivityDigestCoordinator(
             await messages.SendAsync(stored.Digest, cancellationToken);
             await store.MarkPublishedAsync(reportDate, cancellationToken);
         }
+    }
+
+    public async Task PublishSummaryAsync(DateOnly reportDate, CancellationToken cancellationToken)
+    {
+        var stored =
+            await store.GetAsync(reportDate, cancellationToken)
+            ?? throw new InvalidOperationException(
+                $"Activity digest '{reportDate:yyyy-MM-dd}' does not exist."
+            );
         if (!summarizer.Enabled || stored.SummaryPublished)
             return;
         var summary = stored.Summary;
