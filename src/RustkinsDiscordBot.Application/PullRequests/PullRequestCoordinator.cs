@@ -51,7 +51,7 @@ public sealed class PullRequestCoordinator(
         CancellationToken cancellationToken
     )
     {
-        if (tracked.ReminderCount >= maximum || tracked.State != "open")
+        if (tracked.ReminderCount >= maximum || tracked.State != PullRequestState.Open)
             return;
         if (
             now
@@ -61,7 +61,7 @@ public sealed class PullRequestCoordinator(
             return;
 
         var snapshot = await source.GetAsync(tracked.Key, cancellationToken);
-        if (snapshot.State != "open" || !HasRequestedReviews(snapshot))
+        if (snapshot.State != PullRequestState.Open || !HasRequestedReviews(snapshot))
         {
             await SynchronizeAsync(tracked.Key, cancellationToken);
             return;
@@ -77,7 +77,7 @@ public sealed class PullRequestCoordinator(
     )
     {
         var snapshot = await source.GetAsync(reminder.Key, cancellationToken);
-        if (snapshot.State == "open" && HasRequestedReviews(snapshot))
+        if (snapshot.State == PullRequestState.Open && HasRequestedReviews(snapshot))
             await messages.RemindAsync(
                 snapshot,
                 reminder.Ordinal,
@@ -108,7 +108,7 @@ public sealed class PullRequestCoordinator(
         );
         builder.AppendLine($"{pr.Url}");
         builder.AppendLine(
-            $"Auteur : {DiscordText.Sanitize(pr.Author, 100)} · {DiscordText.Sanitize(pr.Head, 150)} → {DiscordText.Sanitize(pr.Base, 150)} · {DiscordText.Sanitize(pr.State, 30)}"
+            $"Auteur : {DiscordText.Sanitize(pr.Author, 100)} · {DiscordText.Sanitize(pr.Head, 150)} → {DiscordText.Sanitize(pr.Base, 150)} · {pr.State.ToValue()}"
         );
         if (!string.IsNullOrWhiteSpace(body))
             builder.AppendLine(body);

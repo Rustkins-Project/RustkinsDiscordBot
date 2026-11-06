@@ -52,7 +52,7 @@ public sealed class GitHubWorkflowJobsTests
                 100,
                 1,
                 2,
-                "failure",
+                WorkflowConclusion.Failure,
                 "abcdef",
                 "https://github.com/Rustkins/bot/actions/runs/100"
             );

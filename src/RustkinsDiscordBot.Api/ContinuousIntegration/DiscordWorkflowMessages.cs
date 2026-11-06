@@ -62,7 +62,7 @@ public sealed class DiscordWorkflowMessages(
         builder.AppendLine(
             $"Run #{run.RunNumber}, tentative {run.Attempt} · SHA {Safe(run.HeadSha[..Math.Min(7, run.HeadSha.Length)], 7)}"
         );
-        builder.AppendLine($"Statut : {Safe(run.Conclusion, 50)}");
+        builder.AppendLine($"Statut : {run.Conclusion.ToValue()}");
         var marker = Marker(notification.Id);
         var footer = $"{run.Url}\n{marker}";
         if (

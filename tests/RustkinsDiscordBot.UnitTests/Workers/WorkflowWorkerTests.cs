@@ -71,7 +71,7 @@ public sealed class WorkflowWorkerTests
             100,
             8,
             1,
-            "failure",
+            WorkflowConclusion.Failure,
             "abc",
             "https://github.com/Rustkins/bot/actions/runs/100"
         );

@@ -3,6 +3,7 @@ using RustkinsDiscordBot.Application.Operations;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
 using RustkinsDiscordBot.Application.PullRequests.Models;
+using RustkinsDiscordBot.Domain.PullRequests;
 using RustkinsDiscordBot.Infrastructure.Operations;
 using RustkinsDiscordBot.Infrastructure.Persistence;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
@@ -100,9 +101,9 @@ public sealed class SqlitePullRequestStore(BotDbContext db, TimeProvider? timePr
         row.Repository = tracked.Key.Repository;
         row.DiscordChannelId = checked((long?)tracked.DiscordChannelId);
         row.DiscordMessageId = checked((long?)tracked.DiscordMessageId);
-        row.State = tracked.State;
+        row.State = tracked.State.ToValue();
         row.CreatedAt = tracked.CreatedAt;
-        row.ClosedAt = tracked.State is "closed" or "merged"
+        row.ClosedAt = tracked.State is PullRequestState.Closed or PullRequestState.Merged
             ? row.ClosedAt ?? _timeProvider.GetUtcNow()
             : null;
         row.LastRemindedAt = tracked.LastRemindedAt;
@@ -158,7 +159,9 @@ public sealed class SqlitePullRequestStore(BotDbContext db, TimeProvider? timePr
         (
             await db
                 .TrackedPullRequests.AsNoTracking()
-                .Where(row => row.State == "open" && row.ReminderCount < maxReminders)
+                .Where(row =>
+                    row.State == PullRequestState.Open.ToValue() && row.ReminderCount < maxReminders
+                )
                 .ToListAsync(cancellationToken)
         )
             .Select(ToModel)
@@ -279,7 +282,7 @@ public sealed class SqlitePullRequestStore(BotDbContext db, TimeProvider? timePr
             new PullRequestKey(row.RepositoryId, row.Repository, row.Number),
             row.DiscordChannelId is long channelId ? checked((ulong)channelId) : null,
             row.DiscordMessageId is long id ? checked((ulong)id) : null,
-            row.State,
+            PullRequestStateValues.Parse(row.State),
             row.CreatedAt,
             row.LastRemindedAt,
             row.ReminderCount

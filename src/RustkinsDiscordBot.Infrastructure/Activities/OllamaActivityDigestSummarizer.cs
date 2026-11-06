@@ -129,10 +129,15 @@ public sealed class OllamaActivityDigestSummarizer(
             members.Add(
                 new ActivityMemberSummary(
                     profile,
-                    Resolve(summary.Completed, activities, "completed"),
-                    Resolve(summary.InProgress, activities, "in_progress"),
-                    Resolve(summary.Blockers, activities, "blocked"),
-                    Resolve(summary.Attention, activities, "paused", "abandoned")
+                    Resolve(summary.Completed, activities, ActivityStatus.Completed),
+                    Resolve(summary.InProgress, activities, ActivityStatus.InProgress),
+                    Resolve(summary.Blockers, activities, ActivityStatus.Blocked),
+                    Resolve(
+                        summary.Attention,
+                        activities,
+                        ActivityStatus.Paused,
+                        ActivityStatus.Abandoned
+                    )
                 )
             );
         }
@@ -169,7 +174,7 @@ public sealed class OllamaActivityDigestSummarizer(
     private static string Resolve(
         string? generated,
         IReadOnlyList<ProjectActivity> activities,
-        params string[] statuses
+        params ActivityStatus[] statuses
     )
     {
         var source = activities.Where(activity => statuses.Contains(activity.Status)).ToArray();
@@ -201,7 +206,7 @@ public sealed class OllamaActivityDigestSummarizer(
         return words.Count(word => facts.Contains(word, StringComparison.OrdinalIgnoreCase)) >= 3;
     }
 
-    private static string Fallback(IReadOnlyList<ProjectActivity> source, string status)
+    private static string Fallback(IReadOnlyList<ProjectActivity> source, ActivityStatus status)
     {
         var count = source.Count;
         var examples = source
@@ -209,8 +214,8 @@ public sealed class OllamaActivityDigestSummarizer(
             {
                 var fact = activity.Status switch
                 {
-                    "completed" or "abandoned" => Fact(activity.Result),
-                    "blocked" or "paused" => Fact(activity.Blockers),
+                    ActivityStatus.Completed or ActivityStatus.Abandoned => Fact(activity.Result),
+                    ActivityStatus.Blocked or ActivityStatus.Paused => Fact(activity.Blockers),
                     _ => Fact(activity.Summary),
                 };
                 if (fact.Length == 0)
@@ -229,19 +234,21 @@ public sealed class OllamaActivityDigestSummarizer(
             : "";
         var narrative = status switch
         {
-            "completed" when count == 1 =>
+            ActivityStatus.Completed when count == 1 =>
                 $"Un travail{testLabel} terminé porte sur {Themes(source)}. "
                     + $"Le résultat consigné concerne {exampleText}.",
-            "completed" => $"{count} travaux{testLabel} terminés portent sur {Themes(source)}. "
-                + $"Les résultats consignés comprennent {exampleText}.",
-            "in_progress" when count == 1 =>
+            ActivityStatus.Completed =>
+                $"{count} travaux{testLabel} terminés portent sur {Themes(source)}. "
+                    + $"Les résultats consignés comprennent {exampleText}.",
+            ActivityStatus.InProgress when count == 1 =>
                 $"Un sujet{testLabel} en cours porte sur {Themes(source)}. "
                     + $"Le point déclaré concerne {exampleText}.",
-            "in_progress" => $"{count} sujets{testLabel} en cours portent sur {Themes(source)}. "
-                + $"Parmi les points déclarés figurent {exampleText}.",
-            "blocked" when count == 1 => $"Un sujet{testLabel} reste bloqué. "
+            ActivityStatus.InProgress =>
+                $"{count} sujets{testLabel} en cours portent sur {Themes(source)}. "
+                    + $"Parmi les points déclarés figurent {exampleText}.",
+            ActivityStatus.Blocked when count == 1 => $"Un sujet{testLabel} reste bloqué. "
                 + $"L'arbitrage attendu concerne {exampleText}.",
-            "blocked" => $"{count} sujets{testLabel} restent bloqués. "
+            ActivityStatus.Blocked => $"{count} sujets{testLabel} restent bloqués. "
                 + $"Les arbitrages attendus concernent {exampleText}.",
             _ when count == 1 => $"Un point{testLabel} demande un suivi. "
                 + $"Le sujet signalé concerne {exampleText}.",
@@ -347,7 +354,7 @@ public sealed class OllamaActivityDigestSummarizer(
         {
             Number = number,
             Title = Clean(activity.Title, 300),
-            Status = Clean(activity.Status, 50),
+            Status = activity.Status.ToValue(),
             Context = Clean(Context(activity), sectionMaximum),
         };
 
@@ -359,8 +366,14 @@ public sealed class OllamaActivityDigestSummarizer(
         var result = Section("Résultat déclaré", Fact(activity.Result));
         var sections = activity.Status switch
         {
-            "completed" or "abandoned" => new[] { result, summary, journal, blockers },
-            "blocked" or "paused" => [blockers, summary, journal, result],
+            ActivityStatus.Completed or ActivityStatus.Abandoned => new[]
+            {
+                result,
+                summary,
+                journal,
+                blockers,
+            },
+            ActivityStatus.Blocked or ActivityStatus.Paused => [blockers, summary, journal, result],
             _ => [summary, journal, result, blockers],
         };
         return string.Join(" ; ", sections.Where(section => section.Length > 0));

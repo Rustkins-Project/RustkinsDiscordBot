@@ -11,7 +11,7 @@ public sealed record PullRequestSnapshot(
     string Head,
     string Base,
     string HeadSha,
-    string State,
+    PullRequestState State,
     DateTimeOffset CreatedAt,
     IReadOnlyList<string> RequestedReviewers,
     IReadOnlyList<string> RequestedTeams,

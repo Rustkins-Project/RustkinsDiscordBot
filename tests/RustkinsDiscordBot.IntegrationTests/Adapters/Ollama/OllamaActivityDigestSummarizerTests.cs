@@ -202,8 +202,8 @@ public sealed class OllamaActivityDigestSummarizerTests
             id,
             profile,
             id,
-            "feature",
-            status,
+            ActivityType.Feature,
+            ActivityStatusValues.Parse(status),
             new DateTimeOffset(year, month, day, hour, 0, 0, TimeSpan.Zero)
         )
         {

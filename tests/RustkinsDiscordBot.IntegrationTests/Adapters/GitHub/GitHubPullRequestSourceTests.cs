@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.PullRequests.Models;
+using RustkinsDiscordBot.Domain.PullRequests;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 using RustkinsDiscordBot.Infrastructure.PullRequests;
 
@@ -23,6 +24,7 @@ public sealed class GitHubPullRequestSourceTests
         var snapshot = await source.GetAsync(new PullRequestKey(42, "Rustkins/bot", 7), default);
 
         Assert.Equal("failed", snapshot.Checks);
+        Assert.Equal(PullRequestState.Open, snapshot.State);
         Assert.Equal(["backend"], snapshot.RequestedTeams);
         Assert.Contains(handler.Requests, request => request.Contains("page=2"));
     }
