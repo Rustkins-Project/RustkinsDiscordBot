@@ -1,8 +1,8 @@
-using NetCord.Rest;
+using RustkinsDiscordBot.Api.Discord;
 
 namespace RustkinsDiscordBot.Api;
 
-public sealed class DiscordMessageReconciler(RestClient client)
+public sealed class DiscordMessageReconciler(IDiscordRestClient client)
 {
     internal const int PageSize = 100;
     internal const int MaxPages = 5;
@@ -11,7 +11,7 @@ public sealed class DiscordMessageReconciler(RestClient client)
     private readonly SemaphoreSlim _botLock = new(1, 1);
     private ulong? _botId;
 
-    public async Task<RestMessage?> FindAsync(
+    public async Task<DiscordRestMessage?> FindAsync(
         ulong channelId,
         string marker,
         DateTimeOffset createdAt,
@@ -19,13 +19,10 @@ public sealed class DiscordMessageReconciler(RestClient client)
     )
     {
         var botId = await GetBotIdAsync(cancellationToken);
-        var messages = client.GetMessagesAsync(
-            channelId,
-            new PaginationProperties<ulong>().WithBatchSize(PageSize)
-        );
+        var messages = client.GetMessagesAsync(channelId, PageSize, cancellationToken);
         return await FindAsync(
             messages,
-            message => message.Author.Id,
+            message => message.AuthorId,
             message => message.Content,
             message => message.CreatedAt,
             botId,
@@ -69,9 +66,7 @@ public sealed class DiscordMessageReconciler(RestClient client)
         try
         {
             if (_botId is null)
-                _botId = (
-                    await client.GetCurrentUserAsync(cancellationToken: cancellationToken)
-                ).Id;
+                _botId = await client.GetCurrentUserIdAsync(cancellationToken);
             return _botId.Value;
         }
         finally

@@ -3,6 +3,7 @@ using NetCord.Gateway;
 using NetCord.Hosting.Gateway;
 using RustkinsDiscordBot.Api;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Api.Discord;
 using RustkinsDiscordBot.Api.Questions;
 
 namespace RustkinsDiscordBot.Api.Extensions;
@@ -28,6 +29,7 @@ public static class HostDiscordServiceCollectionExtensions
             .ValidateOnStart();
 
         services.AddHostedService<QuestionCommandRegistrar>();
+        services.AddSingleton<IDiscordRestClient, NetCordDiscordRestClient>();
         services.AddSingleton<DiscordMessageReconciler>();
         services.AddGatewayHandler<AnswerInteractionHandler>();
         services.AddDiscordGateway(

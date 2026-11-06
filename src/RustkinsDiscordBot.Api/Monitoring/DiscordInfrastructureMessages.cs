@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
-using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Api.Discord;
 using RustkinsDiscordBot.Application.Discord;
 using RustkinsDiscordBot.Application.Monitoring;
 using RustkinsDiscordBot.Application.Monitoring.Contracts;
@@ -9,7 +9,7 @@ using RustkinsDiscordBot.Application.Monitoring.Models;
 namespace RustkinsDiscordBot.Api.Monitoring;
 
 public sealed class DiscordInfrastructureMessages(
-    RestClient client,
+    IDiscordRestClient client,
     DiscordMessageReconciler reconciler,
     IOptions<DiscordOptions> options
 ) : IInfrastructureMessages
@@ -38,10 +38,9 @@ public sealed class DiscordInfrastructureMessages(
             return;
         await client.SendMessageAsync(
             options.Value.Channels.Infrastructure,
-            new MessageProperties()
-                .WithContent(Format(notification))
-                .WithAllowedMentions(AllowedMentionsProperties.None),
-            cancellationToken: cancellationToken
+            Format(notification),
+            [],
+            cancellationToken
         );
     }
 
