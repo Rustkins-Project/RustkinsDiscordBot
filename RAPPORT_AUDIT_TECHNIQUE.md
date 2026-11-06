@@ -1,7 +1,7 @@
 # Audit technique de RustkinsDiscordBot — constats encore ouverts
 
 **Date de la revue :** 5 novembre 2026
-**Révision auditée :** `73cd964008f7e0c395596e826c06602539c83085` (`feat/activity-digest-operations`)
+**Révision auditée :** `5a357073bc0131b39e2437c14d4ee53f86af1712` (`feat/activity-digest-operations`)
 **Révision de l'audit précédent :** `8f7706e3447f9c6795fdc53b6fc3092b5c25cf54`
 
 Ce document remplace l'état du 3 novembre 2026. Il ne conserve que les problèmes encore vérifiables dans le code actuel et les nouveaux écarts apparus depuis. Les anciens constats corrigés ont été retirés au lieu d'être conservés comme historique.
