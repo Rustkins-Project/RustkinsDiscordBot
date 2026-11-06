@@ -51,6 +51,16 @@ public sealed class OllamaActivityDigestSummarizer(
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToArray();
         var members = new List<ActivityMemberSummary>(profiles.Length);
+        var configuration = options.Value;
+
+        if (windowActivities.Length > 0)
+        {
+            await new OllamaModelVerifier(client).VerifyAsync(
+                configuration.Ollama.Model,
+                configuration.Ollama.ExpectedDigest,
+                cancellationToken
+            );
+        }
 
         foreach (var profile in profiles)
         {
@@ -65,7 +75,6 @@ public sealed class OllamaActivityDigestSummarizer(
                 continue;
             }
 
-            var configuration = options.Value;
             var request = new
             {
                 model = configuration.Ollama.Model,

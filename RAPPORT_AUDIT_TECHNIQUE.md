@@ -26,8 +26,8 @@ Aucun P0 n'a été identifié. Le seul risque restant est la perte du fichier SQ
 | `dotnet restore RustkinsDiscordBot.slnx --locked-mode` | Réussite |
 | Build Release avec `--warnaserror` | Réussite, 0 avertissement |
 | Tests unitaires | 74 réussis, 0 échec |
-| Tests d'intégration | 61 réussis, 0 échec |
-| `csharpier check .` | 247 fichiers conformes |
+| Tests d'intégration | 62 réussis, 0 échec |
+| `csharpier check .` | 248 fichiers conformes |
 | `dotnet-ef migrations has-pending-model-changes` | Aucun changement de modèle en attente |
 | Audit NuGet direct et transitif | Aucun package vulnérable signalé par NuGet le 5 novembre 2026 |
 | Couverture fusionnée hors migrations générées | 87,3 % lignes, 70,6 % branches ; API : 79,8 % lignes et 64,5 % branches |

@@ -10,6 +10,8 @@ namespace RustkinsDiscordBot.IntegrationTests;
 
 public sealed class OllamaActivityDigestSummarizerTests
 {
+    private const string ExpectedDigest =
+        "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7";
     private static readonly DateTimeOffset WindowStart = new(2026, 11, 4, 8, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset WindowEnd = new(2026, 11, 5, 8, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset MarkerSince = new(2026, 11, 4, 23, 0, 0, TimeSpan.Zero);
@@ -39,6 +41,7 @@ public sealed class OllamaActivityDigestSummarizerTests
         Assert.Equal(WindowEnd, result.PeriodEnd);
         Assert.Contains("5 fiches", result.Overview);
         Assert.Equal(3, result.Members.Count);
+        Assert.Equal(1, handler.TagRequestCount);
         Assert.Equal(2, handler.RequestBodies.Count);
         var alexis = Assert.Single(result.Members, member => member.Profile == "Alexis");
         Assert.Contains("contrat de pipeline", alexis.Completed);
@@ -93,6 +96,25 @@ public sealed class OllamaActivityDigestSummarizerTests
         Assert.Contains("Aucune fiche", result.Overview);
         Assert.Equal(3, result.Members.Count);
         Assert.All(result.Members, member => Assert.Empty(member.Completed));
+        Assert.Equal(0, handler.TagRequestCount);
+        Assert.Empty(handler.RequestBodies);
+    }
+
+    [Fact]
+    public async Task Summarizer_DigestMismatch_RefusesToCallChat()
+    {
+        using var handler = new OllamaHandler { InstalledDigest = new string('a', 64) };
+        var summarizer = CreateSummarizer(handler);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            summarizer.SummarizeAsync(
+                Digest([Activity("pipeline", "Alexis", "in_progress", 2026, 11, 4, 12)]),
+                default
+            )
+        );
+
+        Assert.Contains("expected", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(1, handler.TagRequestCount);
         Assert.Empty(handler.RequestBodies);
     }
 
@@ -220,6 +242,8 @@ public sealed class OllamaActivityDigestSummarizerTests
     private sealed class OllamaHandler : HttpMessageHandler
     {
         public List<string> RequestBodies { get; } = [];
+        public int TagRequestCount { get; private set; }
+        public string InstalledDigest { get; init; } = ExpectedDigest;
         public bool OmitBlockers { get; init; }
         public bool InvalidInProgress { get; init; }
 
@@ -228,6 +252,29 @@ public sealed class OllamaActivityDigestSummarizerTests
             CancellationToken cancellationToken
         )
         {
+            if (request.Method == HttpMethod.Get)
+            {
+                TagRequestCount++;
+                var tags = JsonSerializer.Serialize(
+                    new
+                    {
+                        models = new[]
+                        {
+                            new
+                            {
+                                name = "qwen3:4b",
+                                model = "qwen3:4b",
+                                digest = InstalledDigest,
+                            },
+                        },
+                    }
+                );
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(tags, Encoding.UTF8, "application/json"),
+                };
+            }
+
             RequestBodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
             var summary = JsonSerializer.Serialize(
                 new
