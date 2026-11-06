@@ -37,6 +37,7 @@ public static class HostActivityDigestServiceCollectionExtensions
                             options.Provider.Equals("ollama", StringComparison.OrdinalIgnoreCase)
                             && IsHttpAddress(options.Ollama.BaseAddress)
                             && !string.IsNullOrWhiteSpace(options.Ollama.Model)
+                            && OllamaModelVerifier.IsValidDigest(options.Ollama.ExpectedDigest)
                             && options.Ollama.TimeoutSeconds is >= 1 and <= 600
                             && options.Ollama.MaxOutputTokens is >= 100 and <= 2_000
                         )

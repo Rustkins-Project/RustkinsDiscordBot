@@ -50,7 +50,7 @@ Renseigner `DISCORD_ACTIVITIES_CHANNEL_ID`. L’horaire local par défaut est 09
 
 Après la liste factuelle, le bot publie un **rapport IA** de la même période, dans le fuseau configuré. Seules les fiches dont `updated_at` tombe dans cette période alimentent le modèle, même si les activités encore actives apparaissent toujours dans la liste factuelle. Chaque personne dispose d'un encart Discord avec quatre rubriques : travaux terminés, travaux en cours, blocages et points de vigilance. Ollama propose un paragraphe de synthèse par rubrique ; une réponse inutilisable est remplacée par un bilan thématique tiré des fiches. Une personne sans fiche reste visible. Le rapport IA et son état de publication sont conservés dans SQLite afin que les reprises restent idempotentes. Une indisponibilité du moteur IA n’empêche pas la publication de la liste factuelle.
 
-Le fournisseur est abstrait par `IActivityDigestSummarizer` ; l’implémentation fournie utilise l’API locale Ollama. Seuls le titre, le statut et les rubriques utiles des fiches d'activité sont envoyés au modèle : aucune conversation Discord, aucun log GitHub Actions et aucune donnée du produit Rustkins ne l'alimentent. `docker compose up --build -d` démarre Ollama, attend son état de santé et télécharge une fois le modèle `qwen3:4b` dans le volume `ollama-data`. Le bot démarre indépendamment de ce téléchargement : le premier démarrage peut être long sans bloquer les publications factuelles. `OLLAMA_MODEL`, `OLLAMA_TIMEOUT_SECONDS`, `OLLAMA_MAX_OUTPUT_TOKENS` et `ACTIVITY_SUMMARY_MAX_INPUT_CHARACTERS` permettent d’ajuster le modèle et ses limites. `ACTIVITY_SUMMARY_ENABLED=false` désactive le rapport IA dans le bot.
+Le fournisseur est abstrait par `IActivityDigestSummarizer` ; l’implémentation fournie utilise l’API locale Ollama. Seuls le titre, le statut et les rubriques utiles des fiches d'activité sont envoyés au modèle : aucune conversation Discord, aucun log GitHub Actions et aucune donnée du produit Rustkins ne l'alimentent. `docker compose up --build -d` démarre la version épinglée d'Ollama, attend son état de santé et télécharge une fois le modèle `qwen3:4b` dans le volume `ollama-data`. Le service d'initialisation compare ensuite le digest exposé par `/api/tags` avec `OLLAMA_MODEL_DIGEST` et échoue s'ils diffèrent. Le bot refait ce contrôle avant chaque génération et refuse d'utiliser un modèle non conforme ; la publication factuelle reste indépendante et continue même si le téléchargement ou cette vérification échoue. `OLLAMA_MODEL`, `OLLAMA_TIMEOUT_SECONDS`, `OLLAMA_MAX_OUTPUT_TOKENS` et `ACTIVITY_SUMMARY_MAX_INPUT_CHARACTERS` permettent d’ajuster le modèle et ses limites. `ACTIVITY_SUMMARY_ENABLED=false` désactive le rapport IA dans le bot.
 
 Les publications factuelle et synthétique apparaissent séparément dans `/internal/status` sous les noms `activity-digest-publications` et `activity-summary-publications`, avec dernière tentative, dernière erreur, prochaine échéance et dernier succès. Une publication factuelle passe en file d'erreur après cinq pannes temporaires ou dès une erreur déterministe. La synthèse continue au contraire ses retries tant que la panne est temporaire ; une erreur déterministe peut être rejouée par la route administrative de requeue après correction de sa cause.
 
@@ -88,6 +88,16 @@ La connexion SQLite vaut `Data Source=bot.db` en développement. Le processus de
 ## Déploiement
 
 Renseigner `.env` à partir de `.env.example`, puis lancer `docker compose up --build -d`. Le service `migrate` applique les migrations avant le démarrage du bot. Le volume nommé `bot-data` conserve SQLite. Le port HTTP n'est publié que sur `127.0.0.1:8080` pour le proxy local. Configurer le proxy pour exposer `/webhooks/github` en HTTPS et pour réserver `/internal/*` au réseau interne/VPN des clients IA. Les canaux Discord sont créés manuellement.
+
+L'image Ollama est verrouillée par version et digest dans `compose.yaml` et `.env.example`. Le modèle est verrouillé séparément par `OLLAMA_MODEL_DIGEST`. Pour mettre à jour cette chaîne, relever la nouvelle version stable sur les releases officielles Ollama, récupérer le digest multiarchitecture de l'image auprès du registre Docker et le digest complet de la variante du modèle auprès du registre Ollama. Modifier ensemble `OLLAMA_IMAGE`, `OLLAMA_MODEL` et `OLLAMA_MODEL_DIGEST`, puis valider le couple exact avant le déploiement :
+
+```sh
+docker compose pull ollama
+docker compose build ollama-model
+docker compose run --rm ollama-model
+```
+
+La dernière commande télécharge le modèle, interroge `/api/tags` et retourne un code non nul si le nom ou le digest installé ne correspond pas. Conserver les trois valeurs épinglées dans le commit qui a validé la mise à jour ; une surcharge dans `.env` doit toujours mettre à jour le modèle et son digest ensemble.
 
 ### Essai local sur un serveur Discord de test
 

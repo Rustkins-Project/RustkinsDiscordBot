@@ -9,7 +9,7 @@ services:
     restart: "no"
 
   ollama:
-    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.40.15@sha256:0e59999e0e8f9fd4e704bd788a89b7e4cad399367fb1365f8c102ac662288761}
     restart: unless-stopped
     ports:
       - "127.0.0.1:11434:11434"
@@ -22,13 +22,15 @@ services:
       retries: 12
 
   ollama-model:
-    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    build: .
     depends_on:
       ollama:
         condition: service_healthy
     environment:
       OLLAMA_HOST: http://ollama:11434
-    command: ["pull", "${OLLAMA_MODEL:-qwen3:4b}"]
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
+      OLLAMA_MODEL_DIGEST: ${OLLAMA_MODEL_DIGEST:-sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7}
+    command: ["--provision-ollama-model"]
     restart: "no"
 
   bot:
@@ -61,6 +63,7 @@ services:
       ActivitySummary__MaxInputCharacters: ${ACTIVITY_SUMMARY_MAX_INPUT_CHARACTERS:-16000}
       ActivitySummary__Ollama__BaseAddress: http://ollama:11434/
       ActivitySummary__Ollama__Model: ${OLLAMA_MODEL:-qwen3:4b}
+      ActivitySummary__Ollama__ExpectedDigest: ${OLLAMA_MODEL_DIGEST:-sha256:359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7}
       ActivitySummary__Ollama__TimeoutSeconds: ${OLLAMA_TIMEOUT_SECONDS:-360}
       ActivitySummary__Ollama__MaxOutputTokens: ${OLLAMA_MAX_OUTPUT_TOKENS:-1200}
       Monitoring__RunnerPollMinutes: ${MONITORING_RUNNER_POLL_MINUTES:-5}
