@@ -102,8 +102,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<long?>("GuildId")
                         .HasColumnType("INTEGER");
@@ -169,6 +169,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.HasIndex("RequestedBy", "IdempotencyKey")
                         .IsUnique();
 
+                    b.HasIndex("PublicationState", "AnswerNoticeState", "CreatedAt");
+
                     b.ToTable("AgentQuestions");
                 });
 
@@ -185,8 +187,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.Property<long>("ActorDiscordId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("OccurredAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("OccurredAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Outcome")
                         .IsRequired()
@@ -197,6 +199,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OccurredAt");
 
                     b.ToTable("AuditEvents");
                 });
@@ -217,8 +221,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("FailedJobsJson")
                         .IsRequired()
@@ -279,6 +283,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("State", "CreatedAt");
+
                     b.HasIndex("State", "NextAttemptAt");
 
                     b.HasIndex("RunId", "Attempt", "Kind")
@@ -313,8 +319,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.Property<long>("NextAttemptAt")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("ReceivedAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("ReceivedAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("RefKey")
                         .IsRequired()
@@ -353,6 +359,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ReceivedAt");
 
                     b.HasIndex("State", "NextAttemptAt");
 
@@ -419,8 +427,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.Property<int>("Number")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("ReceivedAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("ReceivedAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Repository")
                         .IsRequired()
@@ -434,6 +442,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ReceivedAt");
 
                     b.HasIndex("State", "NextAttemptAt");
 
@@ -449,8 +459,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.Property<int>("Attempts")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("Episode")
                         .HasColumnType("INTEGER");
@@ -485,6 +495,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("State", "CreatedAt");
 
                     b.HasIndex("State", "NextAttemptAt");
 
@@ -569,13 +581,15 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.Property<long>("MessageId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset>("ValidatedAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long>("ValidatedAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<long>("ValidatedByDiscordId")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("QuestionId");
+
+                    b.HasIndex("ValidatedAt");
 
                     b.ToTable("QuestionAnswers");
                 });
@@ -621,8 +635,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                     b.Property<int>("Number")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTimeOffset?>("ClosedAt")
-                        .HasColumnType("TEXT");
+                    b.Property<long?>("ClosedAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("TEXT");
@@ -648,6 +662,8 @@ namespace RustkinsDiscordBot.Infrastructure.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("RepositoryId", "Number");
+
+                    b.HasIndex("State", "ClosedAt");
 
                     b.ToTable("TrackedPullRequests");
                 });

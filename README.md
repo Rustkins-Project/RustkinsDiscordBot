@@ -58,6 +58,8 @@ Les publications factuelle et synthétique apparaissent séparément dans `/inte
 
 Le nettoyage quotidien applique `RETENTION_CLOSED_PR_DAYS=90`, `RETENTION_WEBHOOK_DELIVERY_DAYS=7`, `RETENTION_NOTIFICATION_HISTORY_DAYS=30` et `RETENTION_AUDIT_DAYS=90` par défaut. `RETENTION_QUESTIONS_DAYS=0` conserve les questions et réponses sans expiration automatique ; une valeur positive supprime les questions anciennes après la fin des publications et notifications en attente. La durée des PR fermées démarre à leur première fermeture observée par le bot ; une réouverture remet ce compteur à zéro. Les livraisons encore en attente et les alertes actives sont conservées. Les validations de réponse acceptées et refusées sont auditées avec l'ID Discord du validateur, l'issue, la référence et l'heure, sans enregistrer le texte de la réponse dans l'audit.
 
+Les dates de rétention sont indexées sous forme d'epoch UTC. Chaque catégorie est supprimée directement en SQL par lots atomiques de 500 lignes, sans transaction globale ni chargement de l'historique dans le change tracker. Les règles corrélées préservent en SQL les PR ayant une livraison en attente, les alertes encore actives et les questions dont une publication ou une notification reste à terminer.
+
 ## Développement
 
 Prérequis : SDK .NET 10. Les valeurs de [`.env.example`](.env.example) sont nécessaires pour démarrer le bot avec Discord ; ne pas committer le fichier `.env`.

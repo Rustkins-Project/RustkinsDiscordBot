@@ -286,6 +286,81 @@ public sealed class RetentionTests
         Assert.Equal(1, await check.AuditEvents.CountAsync());
     }
 
+    [Fact]
+    public async Task Cleanup_DeletesLargeHistoriesInBatchesWithoutTrackingRows()
+    {
+        await using var database = new SqliteTestDatabase("retention-volume");
+        await database.MigrateAsync();
+        await using (var seed = database.Context())
+        {
+            seed.AuditEvents.AddRange(
+                Enumerable
+                    .Range(0, 1_205)
+                    .Select(index => new AuditEventRow
+                    {
+                        Id = Guid.NewGuid(),
+                        Action = "retention-volume",
+                        Reference = index.ToString(),
+                        OccurredAt = Now.AddDays(-91),
+                    })
+            );
+            seed.AuditEvents.Add(
+                new AuditEventRow { Id = Guid.NewGuid(), OccurredAt = Now.AddDays(-1) }
+            );
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var prune = database.Context())
+        {
+            Assert.Empty(prune.ChangeTracker.Entries());
+            await new SqliteRetentionStore(prune).PruneAsync(Now, new RetentionOptions(), default);
+            Assert.Empty(prune.ChangeTracker.Entries());
+        }
+
+        await using var check = database.Context();
+        Assert.Equal(1, await check.AuditEvents.CountAsync());
+        Assert.Equal(Now.AddDays(-1), (await check.AuditEvents.SingleAsync()).OccurredAt);
+    }
+
+    [Fact]
+    public async Task RetentionQueries_UseTheTimestampIndexes()
+    {
+        await using var database = new SqliteTestDatabase("retention-plans");
+        await database.MigrateAsync();
+        await using var db = database.Context();
+
+        Assert.Contains(
+            "IX_AuditEvents_OccurredAt",
+            await ExplainAsync(
+                db,
+                """
+                SELECT "Id" FROM "AuditEvents"
+                WHERE "OccurredAt" < 0 LIMIT 500
+                """
+            )
+        );
+        Assert.Contains(
+            "IX_GitHubDeliveries_ReceivedAt",
+            await ExplainAsync(
+                db,
+                """
+                SELECT "Id" FROM "GitHubDeliveries"
+                WHERE "State" <> 'pending' AND "ReceivedAt" < 0 LIMIT 500
+                """
+            )
+        );
+        Assert.Contains(
+            "IX_CiNotifications_State_CreatedAt",
+            await ExplainAsync(
+                db,
+                """
+                SELECT "Id" FROM "CiNotifications"
+                WHERE "State" IN ('completed', 'cancelled') AND "CreatedAt" < 0 LIMIT 500
+                """
+            )
+        );
+    }
+
     private static InfrastructureNotificationRow Notification(
         string subject,
         string kind,
@@ -300,4 +375,16 @@ public sealed class RetentionTests
             Episode = 1,
             CreatedAt = Now.AddDays(-31),
         };
+
+    private static async Task<string> ExplainAsync(BotDbContext db, string query)
+    {
+        await db.Database.OpenConnectionAsync();
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = "EXPLAIN QUERY PLAN " + query;
+        await using var reader = await command.ExecuteReaderAsync();
+        var details = new List<string>();
+        while (await reader.ReadAsync())
+            details.Add(reader.GetString(3));
+        return string.Join(Environment.NewLine, details);
+    }
 }

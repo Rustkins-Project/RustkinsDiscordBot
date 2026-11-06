@@ -445,6 +445,7 @@ Valider les paramètres au démarrage. Ne pas afficher de secrets dans les journ
 - Validation de question refusée à tout Discord ID hors allowlist.
 - Aucun secret ni log GitHub Actions publié dans Discord ou les journaux du bot.
 - Les durées de rétention configurées sont respectées, sans suppression des questions si `Retention__QuestionsDays=0`.
+- Les purges utilisent des dates indexées et des suppressions SQL bornées, sans matérialiser les historiques complets dans le processus.
 - Aucune connexion ou permission Azure DevOps n'est nécessaire pour démarrer le bot.
 - Tests d'intégration avec SQLite temporaire et clients Discord/GitHub simulés.
 
