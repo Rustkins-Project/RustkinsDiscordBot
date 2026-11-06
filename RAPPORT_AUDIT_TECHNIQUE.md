@@ -1,23 +1,23 @@
 # Audit technique de RustkinsDiscordBot — constats encore ouverts
 
 **Date de la revue :** 6 novembre 2026
-**Révision auditée :** `32cd3c4429dee3441584fb7a3814795893ee94dc` (`test/discord-adapters`)
+**Révision auditée :** `9f76d9cc8a7a519bfdf7e3ca379f09d6041f63bc` (`refactor/typed-domain-states`)
 **Révision de l'audit précédent :** `8f7706e3447f9c6795fdc53b6fc3092b5c25cf54`
 
 Ce document remplace l'état du 3 novembre 2026. Il ne conserve que les problèmes encore vérifiables dans le code actuel et les nouveaux écarts apparus depuis. Les anciens constats corrigés ont été retirés au lieu d'être conservés comme historique.
 
 ## 1. Résumé exécutif
 
-La majorité des remédiations de l'audit précédent est effective : scans Discord bornés et annulables, références supprimées réparables, adaptateurs Discord isolés derrière une frontière REST et couverts par des tests ciblés, files SQLite indexées et interrogées en SQL, dead-letter visible et rejouable, erreurs HTTP homogènes, classification des pannes fournisseur, `TimeProvider`, cache GitHub App partagé, CI durcie et couverture désormais contrôlée.
+La majorité des remédiations de l'audit précédent est effective : scans Discord bornés et annulables, références supprimées réparables, adaptateurs Discord isolés derrière une frontière REST et couverts par des tests ciblés, états métier PR/CI/activité typés avec conversions explicites, files SQLite indexées et interrogées en SQL, dead-letter visible et rejouable, erreurs HTTP homogènes, classification des pannes fournisseur, `TimeProvider`, cache GitHub App partagé, CI durcie et couverture désormais contrôlée.
 
-Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte du fichier SQLite : le dépôt documente une sauvegarde manuelle, mais ne l'automatise ni ne vérifie sa restauration. La remédiation des chaînes magiques est incomplète et les nouvelles fonctions d'activité en ont réintroduit.
+Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte du fichier SQLite : le dépôt documente une sauvegarde manuelle, mais ne l'automatise ni ne vérifie sa restauration. Hors sauvegardes, le dernier constat ouvert concerne la reproductibilité de la chaîne Ollama.
 
 | Priorité | Signification | Nombre |
 |---|---|---:|
 | P0 | Critique : compromission ou perte de données imminente | 0 |
 | P1 | Élevée : fiabilité, disponibilité ou récupération fortement affectée | 1 |
 | P2 | Moyenne : sécurité en profondeur, exploitation, contrat ou robustesse | 0 |
-| P3 | Faible : dette technique, maintenance et reproductibilité | 2 |
+| P3 | Faible : dette technique, maintenance et reproductibilité | 1 |
 
 ## 2. Vérifications exécutées
 
@@ -25,12 +25,12 @@ Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte
 |---|---|
 | `dotnet restore RustkinsDiscordBot.slnx --locked-mode` | Réussite |
 | Build Release avec `--warnaserror` | Réussite, 0 avertissement |
-| Tests unitaires | 67 réussis, 0 échec |
+| Tests unitaires | 70 réussis, 0 échec |
 | Tests d'intégration | 61 réussis, 0 échec |
-| `csharpier check .` | 240 fichiers conformes |
+| `csharpier check .` | 245 fichiers conformes |
 | `dotnet-ef migrations has-pending-model-changes` | Aucun changement de modèle en attente |
 | Audit NuGet direct et transitif | Aucun package vulnérable signalé par NuGet le 5 novembre 2026 |
-| Couverture fusionnée hors migrations générées | 87,2 % lignes, 69,1 % branches ; API : 79,7 % lignes et 63,1 % branches |
+| Couverture fusionnée hors migrations générées | 87,3 % lignes, 70,6 % branches ; API : 79,8 % lignes et 64,5 % branches |
 | Seuils de `scripts/verify-coverage.ps1` | Tous respectés |
 | Construction Docker locale | Non exécutée : Docker n'est pas installé dans l'environnement de revue ; la CI construit l'image |
 
@@ -46,20 +46,6 @@ Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte
 
 ## 4. Constats P3 — priorité faible
 
-### P3-02 — La remédiation des chaînes magiques est incomplète et de nouveaux états ont été ajoutés sous forme de chaînes
-
-**Constat.** Les états de question, de file durable et les types de notification CI/infrastructure disposent maintenant d'enums avec conversion explicite. En revanche :
-
-- l'état d'une PR reste un `string` dans [PullRequestSnapshot.cs](src/RustkinsDiscordBot.Domain/PullRequests/PullRequestSnapshot.cs#L3) et [TrackedPullRequest.cs](src/RustkinsDiscordBot.Application/PullRequests/Models/TrackedPullRequest.cs#L3), puis `"open"`, `"closed"` et `"merged"` sont comparés dans Application et Infrastructure ;
-- la conclusion d'un workflow reste un `string` dans [WorkflowRun.cs](src/RustkinsDiscordBot.Domain/ContinuousIntegration/WorkflowRun.cs#L3), avec `"failure"`/`"success"` répétés dans [WorkflowCursor.cs](src/RustkinsDiscordBot.Domain/ContinuousIntegration/WorkflowCursor.cs#L3) et [WorkflowCoordinator.cs](src/RustkinsDiscordBot.Application/ContinuousIntegration/WorkflowCoordinator.cs#L17) ;
-- les nouveaux `ProjectActivity.Type` et `ProjectActivity.Status` sont des chaînes ([ProjectActivity.cs](src/RustkinsDiscordBot.Application/Activities/Models/ProjectActivity.cs#L3)), dont les valeurs sont dupliquées entre parser, règles d'activité, synthétiseur et formateur Discord.
-
-Les chaînes présentes uniquement à la frontière JSON GitHub/Ollama ne sont pas un problème en elles-mêmes ; le défaut est leur propagation dans le modèle et les décisions métier.
-
-**Impact.** Une nouvelle valeur fournisseur ou une faute de frappe reste compilable et peut être ignorée, mal classée ou provoquer une exception tardive dans la présentation. Les transitions et ensembles de valeurs valides ne sont toujours pas exprimés complètement par les types.
-
-**Correction recommandée.** Introduire des types ciblés (`PullRequestState`, `WorkflowConclusion`, `ActivityStatus`, `ActivityType`) et convertir explicitement aux frontières GitHub/frontmatter/SQLite. Conserver les valeurs persistées actuelles pour éviter une migration inutile et ne pas créer de framework générique de workflow.
-
 ### P3-09 — L'image Ollama est flottante
 
 **Constat.** Le Dockerfile du bot épingle désormais ses images .NET, mais les deux services Ollama utilisent par défaut `ollama/ollama:latest` ([compose.yaml](compose.yaml#L12), [compose.yaml](compose.yaml#L25)). Le modèle est également désigné par un tag (`qwen3:4b`) sans mécanisme de verrouillage ou de contrôle de digest.
@@ -71,10 +57,9 @@ Les chaînes présentes uniquement à la frontière JSON GitHub/Ollama ne sont p
 ## 5. Ordre de correction recommandé
 
 1. Automatiser et tester la sauvegarde/restauration SQLite.
-2. Terminer le typage des états métier et épingler la chaîne Ollama.
+2. Épingler la chaîne Ollama.
 
 ## 6. Critères de sortie proposés
 
 - une sauvegarde automatique fraîche est restaurée avec succès dans un volume isolé ;
-- aucune décision métier PR, CI ou activité ne dépend directement d'une chaîne libre ;
 - image et modèle Ollama déployés sont identifiables et reproductibles.
