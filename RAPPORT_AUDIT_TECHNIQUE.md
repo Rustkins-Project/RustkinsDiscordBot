@@ -1,7 +1,7 @@
 # Audit technique de RustkinsDiscordBot — constats encore ouverts
 
 **Date de la revue :** 5 novembre 2026
-**Révision auditée :** `5a357073bc0131b39e2437c14d4ee53f86af1712` (`feat/activity-digest-operations`)
+**Révision auditée :** `50c559e76668fd60d928a5e9cb6688654e24e01f` (`perf/bounded-retention-purges`)
 **Révision de l'audit précédent :** `8f7706e3447f9c6795fdc53b6fc3092b5c25cf54`
 
 Ce document remplace l'état du 3 novembre 2026. Il ne conserve que les problèmes encore vérifiables dans le code actuel et les nouveaux écarts apparus depuis. Les anciens constats corrigés ont été retirés au lieu d'être conservés comme historique.
@@ -10,13 +10,13 @@ Ce document remplace l'état du 3 novembre 2026. Il ne conserve que les problèm
 
 La majorité des remédiations de l'audit précédent est effective : scans Discord bornés et annulables, références supprimées réparables, files SQLite indexées et interrogées en SQL, dead-letter visible et rejouable, erreurs HTTP homogènes, classification des pannes fournisseur, `TimeProvider`, cache GitHub App partagé, CI durcie et couverture désormais contrôlée.
 
-Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte du fichier SQLite : le dépôt documente une sauvegarde manuelle, mais ne l'automatise ni ne vérifie sa restauration. Deux constats P2 subsistent autour des purges SQLite et des adaptateurs Discord. La remédiation des chaînes magiques est incomplète et les nouvelles fonctions d'activité en ont réintroduit.
+Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte du fichier SQLite : le dépôt documente une sauvegarde manuelle, mais ne l'automatise ni ne vérifie sa restauration. Un constat P2 subsiste autour des adaptateurs Discord. La remédiation des chaînes magiques est incomplète et les nouvelles fonctions d'activité en ont réintroduit.
 
 | Priorité | Signification | Nombre |
 |---|---|---:|
 | P0 | Critique : compromission ou perte de données imminente | 0 |
 | P1 | Élevée : fiabilité, disponibilité ou récupération fortement affectée | 1 |
-| P2 | Moyenne : sécurité en profondeur, exploitation, contrat ou robustesse | 2 |
+| P2 | Moyenne : sécurité en profondeur, exploitation, contrat ou robustesse | 1 |
 | P3 | Faible : dette technique, maintenance et reproductibilité | 2 |
 
 ## 2. Vérifications exécutées
@@ -54,14 +54,6 @@ Aucun P0 n'a été identifié. Le principal risque restant est toujours la perte
 
 **Correction recommandée.** Introduire une frontière REST Discord testable ou un serveur HTTP contrôlé compatible avec le client utilisé. Couvrir chaque adaptateur avec au moins les cas succès, annulation, pagination, référence absente, erreur déterministe et rate limit. Conserver les seuils globaux, mais ajouter un suivi ciblé des adaptateurs au lieu d'augmenter aveuglément le pourcentage général.
 
-### P2-10 — Les purges chargent encore des historiques complets en mémoire
-
-**Constat.** Les lectures fréquentes des files ont bien été corrigées, mais la purge quotidienne matérialise encore de larges ensembles avant de filtrer ou supprimer : toutes les livraisons terminées, notifications terminées, entrées d'audit, réponses et questions éligibles ([SqliteRetentionStore.cs](src/RustkinsDiscordBot.Infrastructure/Retention/SqliteRetentionStore.cs#L51), [SqliteRetentionStore.cs](src/RustkinsDiscordBot.Infrastructure/Retention/SqliteRetentionStore.cs#L63), [SqliteRetentionStore.cs](src/RustkinsDiscordBot.Infrastructure/Retention/SqliteRetentionStore.cs#L107), [SqliteRetentionStore.cs](src/RustkinsDiscordBot.Infrastructure/Retention/SqliteRetentionStore.cs#L111)). Les suppressions passent ensuite par le change tracker dans une transaction unique.
-
-**Impact.** Le coût mémoire et la durée de verrouillage croissent avec l'historique. Une installation ancienne ou un afflux de webhooks peut rendre le nettoyage lent, grossir fortement le change tracker et prolonger la contention SQLite.
-
-**Correction recommandée.** Pousser les dates de coupure dans les requêtes SQL et utiliser `ExecuteDeleteAsync` par lots lorsque les contraintes le permettent. Pour les règles corrélées, sélectionner seulement les clés expirées puis supprimer par lots bornés. Ajouter un test de volume et vérifier les plans/index sur `ReceivedAt`, `CreatedAt`, `OccurredAt` et les colonnes de fin de vie réellement requêtées.
-
 ## 5. Constats P3 — priorité faible
 
 ### P3-02 — La remédiation des chaînes magiques est incomplète et de nouveaux états ont été ajoutés sous forme de chaînes
@@ -89,13 +81,12 @@ Les chaînes présentes uniquement à la frontière JSON GitHub/Ollama ne sont p
 ## 6. Ordre de correction recommandé
 
 1. Automatiser et tester la sauvegarde/restauration SQLite.
-2. Borner les purges et renforcer les tests des adaptateurs Discord.
+2. Renforcer les tests des adaptateurs Discord.
 3. Terminer le typage des états métier et épingler la chaîne Ollama.
 
 ## 7. Critères de sortie proposés
 
 - une sauvegarde automatique fraîche est restaurée avec succès dans un volume isolé ;
-- les purges ne matérialisent plus les historiques complets et sont validées sur un volume représentatif ;
 - les appels Discord critiques disposent de tests d'adaptateur ciblés ;
 - aucune décision métier PR, CI ou activité ne dépend directement d'une chaîne libre ;
 - image et modèle Ollama déployés sont identifiables et reproductibles.
