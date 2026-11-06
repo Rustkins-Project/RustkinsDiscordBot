@@ -60,7 +60,7 @@ Les deux étapes sont des files opérationnelles distinctes dans `/internal/stat
 
 ## Maintenance — rétention et audit
 
-`RetentionWorker` applique chaque jour les durées configurées aux PR fermées, livraisons GitHub terminées, notifications historiques, audits et, si une expiration positive est choisie, aux questions. `SqliteRetentionStore` effectue le nettoyage dans une transaction SQLite et préserve les opérations en attente ainsi que les alertes de runner ou de job encore actives. Les validations de réponse ajoutent un audit minimal ; l'acceptation et la réponse sont enregistrées dans la même transaction. L'audit ne contient aucun texte de question ou de réponse.
+`RetentionWorker` applique chaque jour les durées configurées aux PR fermées, livraisons GitHub terminées, notifications historiques, audits et, si une expiration positive est choisie, aux questions. `SqliteRetentionStore` pousse les dates de coupure dans des requêtes indexées et supprime directement en SQL par lots atomiques de 500 lignes, sans transaction globale ni matérialisation des historiques. Les sous-requêtes corrélées préservent les opérations en attente ainsi que les alertes de runner ou de job encore actives. Les validations de réponse ajoutent un audit minimal ; l'acceptation et la réponse sont enregistrées dans la même transaction. L'audit ne contient aucun texte de question ou de réponse.
 
 ## Règle pour les jalons suivants
 

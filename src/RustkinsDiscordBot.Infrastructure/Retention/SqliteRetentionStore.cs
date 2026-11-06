@@ -2,137 +2,204 @@ using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.Monitoring.Models;
 using RustkinsDiscordBot.Domain.Questions;
 using RustkinsDiscordBot.Infrastructure.Persistence;
+using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 
 namespace RustkinsDiscordBot.Infrastructure.Retention;
 
 public sealed class SqliteRetentionStore(BotDbContext db)
 {
+    private const int BatchSize = 500;
+
     public async Task PruneAsync(
         DateTimeOffset now,
         RetentionOptions options,
         CancellationToken cancellationToken
     )
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        var closedCutoff = now.AddDays(-options.ClosedPrDays);
-        var tracked = await db
-            .TrackedPullRequests.Where(row => row.State == "closed" || row.State == "merged")
-            .ToListAsync(cancellationToken);
-        var pendingPrDeliveries = await db
-            .GitHubDeliveries.AsNoTracking()
-            .Where(row => row.State == DurableQueueState.Pending.ToValue())
-            .Select(row => new { row.RepositoryId, row.Number })
-            .ToListAsync(cancellationToken);
-        var pendingPrKeys = pendingPrDeliveries
-            .Select(row => (row.RepositoryId, row.Number))
-            .ToHashSet();
-        var expiredPrs = new HashSet<(long RepositoryId, int Number)>();
-        foreach (var row in tracked)
-        {
-            row.ClosedAt ??= now;
-            if (
-                row.ClosedAt < closedCutoff
-                && !pendingPrKeys.Contains((row.RepositoryId, row.Number))
+        await db
+            .TrackedPullRequests.Where(row =>
+                (row.State == "closed" || row.State == "merged") && row.ClosedAt == null
             )
-            {
-                expiredPrs.Add((row.RepositoryId, row.Number));
-                db.TrackedPullRequests.Remove(row);
-            }
-        }
-        if (expiredPrs.Count > 0)
-        {
-            var reminders = await db.PullRequestReminders.ToListAsync(cancellationToken);
-            db.PullRequestReminders.RemoveRange(
-                reminders.Where(row => expiredPrs.Contains((row.RepositoryId, row.Number)))
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(row => row.ClosedAt, now),
+                cancellationToken
             );
-        }
+        var closedCutoff = now.AddDays(-options.ClosedPrDays);
+        await DeletePullRequestsInBatchesAsync(closedCutoff, cancellationToken);
 
         var deliveryCutoff = now.AddDays(-options.WebhookDeliveryDays);
-        var prDeliveries = await db
-            .GitHubDeliveries.Where(row => row.State != DurableQueueState.Pending.ToValue())
-            .ToListAsync(cancellationToken);
-        db.GitHubDeliveries.RemoveRange(prDeliveries.Where(row => row.ReceivedAt < deliveryCutoff));
-        var workflowDeliveries = await db
-            .CiWorkflowDeliveries.Where(row => row.State != DurableQueueState.Pending.ToValue())
-            .ToListAsync(cancellationToken);
-        db.CiWorkflowDeliveries.RemoveRange(
-            workflowDeliveries.Where(row => row.ReceivedAt < deliveryCutoff)
+        await DeleteInBatchesAsync(
+            db.GitHubDeliveries.Where(row =>
+                row.State != DurableQueueState.Pending.ToValue() && row.ReceivedAt < deliveryCutoff
+            ),
+            cancellationToken
+        );
+        await DeleteInBatchesAsync(
+            db.CiWorkflowDeliveries.Where(row =>
+                row.State != DurableQueueState.Pending.ToValue() && row.ReceivedAt < deliveryCutoff
+            ),
+            cancellationToken
         );
 
         var historyCutoff = now.AddDays(-options.NotificationHistoryDays);
-        var ciNotifications = await db
-            .CiNotifications.Where(row =>
-                row.State == DurableQueueState.Completed.ToValue()
-                || row.State == DurableQueueState.Cancelled.ToValue()
-            )
-            .ToListAsync(cancellationToken);
-        db.CiNotifications.RemoveRange(ciNotifications.Where(row => row.CreatedAt < historyCutoff));
-        var activeRunnerSubjects = (
-            await db
-                .MonitoredRunners.AsNoTracking()
-                .Where(row => row.Offline)
-                .ToListAsync(cancellationToken)
-        )
-            .Select(row => ($"runner:{row.Organization}:{row.RunnerId}", row.Episode))
-            .ToHashSet();
-        var activeJobSubjects = (
-            await db
-                .QueuedJobs.AsNoTracking()
-                .Where(row => row.Active)
-                .ToListAsync(cancellationToken)
-        )
-            .Select(row => ($"job:{row.Repository}:{row.JobId}", row.Episode))
-            .ToHashSet();
-        var infraNotifications = await db
-            .InfrastructureNotifications.Where(row =>
-                row.State == DurableQueueState.Completed.ToValue()
-                || row.State == DurableQueueState.Cancelled.ToValue()
-            )
-            .ToListAsync(cancellationToken);
-        db.InfrastructureNotifications.RemoveRange(
-            infraNotifications.Where(row =>
-                row.CreatedAt < historyCutoff
+        await DeleteInBatchesAsync(
+            db.CiNotifications.Where(row =>
+                (
+                    row.State == DurableQueueState.Completed.ToValue()
+                    || row.State == DurableQueueState.Cancelled.ToValue()
+                )
+                && row.CreatedAt < historyCutoff
+            ),
+            cancellationToken
+        );
+        await DeleteInBatchesAsync(
+            db.InfrastructureNotifications.Where(row =>
+                (
+                    row.State == DurableQueueState.Completed.ToValue()
+                    || row.State == DurableQueueState.Cancelled.ToValue()
+                )
+                && row.CreatedAt < historyCutoff
                 && !(
                     row.Kind == InfrastructureNotificationKind.RunnerOffline.ToValue()
-                    && activeRunnerSubjects.Contains((row.Subject, row.Episode))
+                    && db.MonitoredRunners.Any(runner =>
+                        runner.Offline
+                        && runner.Episode == row.Episode
+                        && row.Subject
+                            == "runner:" + runner.Organization + ":" + runner.RunnerId.ToString()
+                    )
                 )
                 && !(
                     row.Kind == InfrastructureNotificationKind.JobQueued.ToValue()
-                    && activeJobSubjects.Contains((row.Subject, row.Episode))
+                    && db.QueuedJobs.Any(job =>
+                        job.Active
+                        && job.Episode == row.Episode
+                        && row.Subject == "job:" + job.Repository + ":" + job.JobId.ToString()
+                    )
                 )
-            )
+            ),
+            cancellationToken
         );
 
         var auditCutoff = now.AddDays(-options.AuditDays);
-        var auditEvents = await db.AuditEvents.ToListAsync(cancellationToken);
-        db.AuditEvents.RemoveRange(auditEvents.Where(row => row.OccurredAt < auditCutoff));
+        await DeleteInBatchesAsync(
+            db.AuditEvents.Where(row => row.OccurredAt < auditCutoff),
+            cancellationToken
+        );
 
         if (options.QuestionsDays > 0)
         {
             var questionCutoff = now.AddDays(-options.QuestionsDays);
-            var questions = await db
-                .AgentQuestions.Where(row =>
-                    row.PublicationState != QuestionPublicationStatus.Pending.ToValue()
-                    && row.AnswerNoticeState != QuestionAnswerNoticeState.Pending.ToValue()
-                )
-                .ToListAsync(cancellationToken);
-            var answeredAt = (
-                await db.QuestionAnswers.AsNoTracking().ToListAsync(cancellationToken)
-            ).ToDictionary(row => row.QuestionId, row => row.ValidatedAt);
-            db.AgentQuestions.RemoveRange(
-                questions.Where(row =>
-                    (
-                        answeredAt.TryGetValue(row.Id, out var validatedAt)
-                        && validatedAt > row.CreatedAt
-                            ? validatedAt
-                            : row.CreatedAt
-                    ) < questionCutoff
-                )
+            await DeleteInBatchesAsync(
+                db.AgentQuestions.Where(question =>
+                    question.PublicationState != QuestionPublicationStatus.Pending.ToValue()
+                    && question.AnswerNoticeState != QuestionAnswerNoticeState.Pending.ToValue()
+                    && question.CreatedAt < questionCutoff
+                    && !db.QuestionAnswers.Any(answer =>
+                        answer.QuestionId == question.Id && answer.ValidatedAt >= questionCutoff
+                    )
+                ),
+                cancellationToken
             );
         }
+    }
 
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+    private static async Task DeleteInBatchesAsync<TEntity>(
+        IQueryable<TEntity> query,
+        CancellationToken cancellationToken
+    )
+        where TEntity : class
+    {
+        while (await query.Take(BatchSize).ExecuteDeleteAsync(cancellationToken) == BatchSize) { }
+    }
+
+    private async Task DeletePullRequestsInBatchesAsync(
+        DateTimeOffset closedCutoff,
+        CancellationToken cancellationToken
+    )
+    {
+        await db.Database.OpenConnectionAsync(cancellationToken);
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                CREATE TEMP TABLE IF NOT EXISTS "RetentionPullRequestBatch" (
+                    "RepositoryId" INTEGER NOT NULL,
+                    "Number" INTEGER NOT NULL,
+                    PRIMARY KEY ("RepositoryId", "Number")
+                ) WITHOUT ROWID;
+                """,
+                cancellationToken
+            );
+
+            while (true)
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync(
+                    cancellationToken
+                );
+                await db.Database.ExecuteSqlRawAsync(
+                    "DELETE FROM \"RetentionPullRequestBatch\";",
+                    cancellationToken
+                );
+
+                var selected = await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"""
+                    INSERT INTO "RetentionPullRequestBatch" ("RepositoryId", "Number")
+                    SELECT "pullRequest"."RepositoryId", "pullRequest"."Number"
+                    FROM "TrackedPullRequests" AS "pullRequest"
+                    WHERE "pullRequest"."State" IN ('closed', 'merged')
+                      AND "pullRequest"."ClosedAt" < {closedCutoff.ToUnixTimeMilliseconds()}
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM "GitHubDeliveries" AS "delivery"
+                          WHERE "delivery"."RepositoryId" = "pullRequest"."RepositoryId"
+                            AND "delivery"."Number" = "pullRequest"."Number"
+                            AND "delivery"."State" = {DurableQueueState.Pending.ToValue()}
+                      )
+                    ORDER BY "pullRequest"."RepositoryId", "pullRequest"."Number"
+                    LIMIT {BatchSize};
+                    """,
+                    cancellationToken
+                );
+
+                if (selected == 0)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                    return;
+                }
+
+                await db.Database.ExecuteSqlRawAsync(
+                    """
+                    DELETE FROM "PullRequestReminders"
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM "RetentionPullRequestBatch" AS "batch"
+                        WHERE "batch"."RepositoryId" = "PullRequestReminders"."RepositoryId"
+                          AND "batch"."Number" = "PullRequestReminders"."Number"
+                    );
+                    """,
+                    cancellationToken
+                );
+                await db.Database.ExecuteSqlRawAsync(
+                    """
+                    DELETE FROM "TrackedPullRequests"
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM "RetentionPullRequestBatch" AS "batch"
+                        WHERE "batch"."RepositoryId" = "TrackedPullRequests"."RepositoryId"
+                          AND "batch"."Number" = "TrackedPullRequests"."Number"
+                    );
+                    """,
+                    cancellationToken
+                );
+                await transaction.CommitAsync(cancellationToken);
+
+                if (selected < BatchSize)
+                    return;
+            }
+        }
+        finally
+        {
+            await db.Database.CloseConnectionAsync();
+        }
     }
 }

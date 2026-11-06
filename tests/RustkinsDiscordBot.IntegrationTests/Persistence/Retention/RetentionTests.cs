@@ -1,4 +1,6 @@
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using RustkinsDiscordBot.Infrastructure;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
 using RustkinsDiscordBot.Infrastructure.Retention;
@@ -286,6 +288,143 @@ public sealed class RetentionTests
         Assert.Equal(1, await check.AuditEvents.CountAsync());
     }
 
+    [Fact]
+    public async Task Cleanup_DeletesLargeHistoriesInBatchesWithoutTrackingRows()
+    {
+        await using var database = new SqliteTestDatabase("retention-volume");
+        await database.MigrateAsync();
+        await using (var seed = database.Context())
+        {
+            seed.AuditEvents.AddRange(
+                Enumerable
+                    .Range(0, 1_205)
+                    .Select(index => new AuditEventRow
+                    {
+                        Id = Guid.NewGuid(),
+                        Action = "retention-volume",
+                        Reference = index.ToString(),
+                        OccurredAt = Now.AddDays(-91),
+                    })
+            );
+            seed.AuditEvents.Add(
+                new AuditEventRow { Id = Guid.NewGuid(), OccurredAt = Now.AddDays(-1) }
+            );
+            seed.TrackedPullRequests.AddRange(
+                Enumerable
+                    .Range(1, 505)
+                    .Select(number => new TrackedPrRow
+                    {
+                        RepositoryId = 42,
+                        Number = number,
+                        State = "closed",
+                        ClosedAt = Now.AddDays(-100),
+                    })
+            );
+            seed.PullRequestReminders.AddRange(
+                Enumerable
+                    .Range(1, 505)
+                    .Select(number => new PrReminderRow
+                    {
+                        RepositoryId = 42,
+                        Number = number,
+                        Ordinal = 1,
+                    })
+            );
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var prune = database.Context())
+        {
+            Assert.Empty(prune.ChangeTracker.Entries());
+            await new SqliteRetentionStore(prune).PruneAsync(Now, new RetentionOptions(), default);
+            Assert.Empty(prune.ChangeTracker.Entries());
+        }
+
+        await using var check = database.Context();
+        Assert.Equal(1, await check.AuditEvents.CountAsync());
+        Assert.Equal(Now.AddDays(-1), (await check.AuditEvents.SingleAsync()).OccurredAt);
+        Assert.Empty(await check.TrackedPullRequests.ToListAsync());
+        Assert.Empty(await check.PullRequestReminders.ToListAsync());
+    }
+
+    [Fact]
+    public async Task PullRequestBatch_RollsBackReminderDeletionWhenPullRequestDeletionFails()
+    {
+        await using var database = new SqliteTestDatabase("retention-atomic-pr-batch");
+        await database.MigrateAsync();
+        await using (var seed = database.Context())
+        {
+            seed.TrackedPullRequests.Add(
+                new TrackedPrRow
+                {
+                    RepositoryId = 42,
+                    Number = 1,
+                    State = "closed",
+                    ClosedAt = Now.AddDays(-100),
+                }
+            );
+            seed.PullRequestReminders.Add(
+                new PrReminderRow
+                {
+                    RepositoryId = 42,
+                    Number = 1,
+                    Ordinal = 1,
+                }
+            );
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var prune = database.Context(new FailPullRequestDeleteInterceptor()))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                new SqliteRetentionStore(prune).PruneAsync(Now, new RetentionOptions(), default)
+            );
+        }
+
+        await using var check = database.Context();
+        Assert.Equal(1, await check.TrackedPullRequests.CountAsync());
+        Assert.Equal(1, await check.PullRequestReminders.CountAsync());
+    }
+
+    [Fact]
+    public async Task RetentionQueries_UseTheTimestampIndexes()
+    {
+        await using var database = new SqliteTestDatabase("retention-plans");
+        await database.MigrateAsync();
+        await using var db = database.Context();
+
+        Assert.Contains(
+            "IX_AuditEvents_OccurredAt",
+            await ExplainAsync(
+                db,
+                """
+                SELECT "Id" FROM "AuditEvents"
+                WHERE "OccurredAt" < 0 LIMIT 500
+                """
+            )
+        );
+        Assert.Contains(
+            "IX_GitHubDeliveries_ReceivedAt",
+            await ExplainAsync(
+                db,
+                """
+                SELECT "Id" FROM "GitHubDeliveries"
+                WHERE "State" <> 'pending' AND "ReceivedAt" < 0 LIMIT 500
+                """
+            )
+        );
+        Assert.Contains(
+            "IX_CiNotifications_State_CreatedAt",
+            await ExplainAsync(
+                db,
+                """
+                SELECT "Id" FROM "CiNotifications"
+                WHERE "State" IN ('completed', 'cancelled') AND "CreatedAt" < 0 LIMIT 500
+                """
+            )
+        );
+    }
+
     private static InfrastructureNotificationRow Notification(
         string subject,
         string kind,
@@ -300,4 +439,37 @@ public sealed class RetentionTests
             Episode = 1,
             CreatedAt = Now.AddDays(-31),
         };
+
+    private static async Task<string> ExplainAsync(BotDbContext db, string query)
+    {
+        await db.Database.OpenConnectionAsync();
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = "EXPLAIN QUERY PLAN " + query;
+        await using var reader = await command.ExecuteReaderAsync();
+        var details = new List<string>();
+        while (await reader.ReadAsync())
+            details.Add(reader.GetString(3));
+        return string.Join(Environment.NewLine, details);
+    }
+
+    private sealed class FailPullRequestDeleteInterceptor : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            if (
+                command.CommandText.StartsWith(
+                    "DELETE FROM \"TrackedPullRequests\"",
+                    StringComparison.Ordinal
+                )
+            )
+                throw new InvalidOperationException("Simulated pull-request deletion failure.");
+
+            return ValueTask.FromResult(result);
+        }
+    }
 }
