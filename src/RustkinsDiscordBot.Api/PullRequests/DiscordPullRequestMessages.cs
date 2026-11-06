@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
-using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Api.Discord;
 using RustkinsDiscordBot.Application.Discord;
 using RustkinsDiscordBot.Application.PullRequests;
 using RustkinsDiscordBot.Application.PullRequests.Contracts;
@@ -10,7 +10,7 @@ using RustkinsDiscordBot.Domain.PullRequests;
 namespace RustkinsDiscordBot.Api.PullRequests;
 
 public sealed class DiscordPullRequestMessages(
-    RestClient client,
+    IDiscordRestClient client,
     DiscordMessageReconciler reconciler,
     IOptions<DiscordOptions> options,
     TimeProvider timeProvider
@@ -25,7 +25,6 @@ public sealed class DiscordPullRequestMessages(
     )
     {
         var channelId = options.Value.Channels.PullRequests;
-        var allowed = AllowedMentionsProperties.None.WithAllowedUsers(mentions);
         if (currentMessage is { } existing)
             return await DiscordReferenceRepair.RecoverAsync(
                 async () =>
@@ -33,20 +32,27 @@ public sealed class DiscordPullRequestMessages(
                     await client.ModifyMessageAsync(
                         existing.ChannelId,
                         existing.MessageId,
-                        message => message.WithContent(content).WithAllowedMentions(allowed),
-                        cancellationToken: cancellationToken
+                        content,
+                        mentions,
+                        cancellationToken
                     );
                     return existing;
                 },
                 () =>
-                    CreateOrReconcileAsync(snapshot, channelId, content, allowed, cancellationToken)
+                    CreateOrReconcileAsync(
+                        snapshot,
+                        channelId,
+                        content,
+                        mentions,
+                        cancellationToken
+                    )
             );
 
         return await CreateOrReconcileAsync(
             snapshot,
             channelId,
             content,
-            allowed,
+            mentions,
             cancellationToken
         );
     }
@@ -55,7 +61,7 @@ public sealed class DiscordPullRequestMessages(
         PullRequestSnapshot snapshot,
         ulong channelId,
         string content,
-        AllowedMentionsProperties allowed,
+        IReadOnlyList<ulong> allowedUserIds,
         CancellationToken cancellationToken
     )
     {
@@ -74,17 +80,19 @@ public sealed class DiscordPullRequestMessages(
             await client.ModifyMessageAsync(
                 channelId,
                 message.Id,
-                value => value.WithContent(content).WithAllowedMentions(allowed),
-                cancellationToken: cancellationToken
+                content,
+                allowedUserIds,
+                cancellationToken
             );
             return new DiscordMessageReference(channelId, message.Id);
         }
-        var sent = await client.SendMessageAsync(
+        var messageId = await client.SendMessageAsync(
             channelId,
-            new MessageProperties().WithContent(content).WithAllowedMentions(allowed),
-            cancellationToken: cancellationToken
+            content,
+            allowedUserIds,
+            cancellationToken
         );
-        return new DiscordMessageReference(channelId, sent.Id);
+        return new DiscordMessageReference(channelId, messageId);
     }
 
     public async Task RemindAsync(
@@ -116,12 +124,6 @@ public sealed class DiscordPullRequestMessages(
                 : $"Équipes : {string.Join(", ", snapshot.RequestedTeams.Select(team => DiscordText.Sanitize(team, 100)))}";
         var content =
             $"Rappel review : {snapshot.Repository} #{snapshot.Number} {snapshot.Url} {string.Join(" ", mentions.Select(id => $"<@{id}>"))} {teams} {marker}";
-        await client.SendMessageAsync(
-            channelId,
-            new MessageProperties()
-                .WithContent(content)
-                .WithAllowedMentions(AllowedMentionsProperties.None.WithAllowedUsers(mentions)),
-            cancellationToken: cancellationToken
-        );
+        await client.SendMessageAsync(channelId, content, mentions, cancellationToken);
     }
 }

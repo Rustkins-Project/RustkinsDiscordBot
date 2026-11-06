@@ -1,8 +1,7 @@
 using System.Text;
 using Microsoft.Extensions.Options;
-using NetCord;
-using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Api.Discord;
 using RustkinsDiscordBot.Application.Questions;
 using RustkinsDiscordBot.Application.Questions.Contracts;
 using RustkinsDiscordBot.Application.Questions.Models;
@@ -11,7 +10,7 @@ using RustkinsDiscordBot.Domain.Questions;
 namespace RustkinsDiscordBot.Api.Questions;
 
 public sealed class DiscordQuestionMessages(
-    RestClient client,
+    IDiscordRestClient client,
     DiscordMessageReconciler reconciler,
     IOptions<DiscordOptions> options
 ) : IQuestionMessages
@@ -32,35 +31,28 @@ public sealed class DiscordQuestionMessages(
         ulong? messageId = existingMessage?.Id;
         if (messageId is null)
         {
-            var sent = await client.SendMessageAsync(
+            messageId = await client.SendMessageAsync(
                 channelId,
-                new MessageProperties()
-                    .WithContent(Format(question))
-                    .WithAllowedMentions(AllowedMentionsProperties.None),
-                cancellationToken: cancellationToken
+                Format(question),
+                [],
+                cancellationToken
             );
-            messageId = sent.Id;
         }
 
-        GuildThread thread;
+        DiscordGuildThread thread;
         try
         {
             thread = await client.CreateGuildThreadAsync(
                 channelId,
                 messageId.Value,
-                new GuildThreadFromMessageProperties(
-                    question.Title[..Math.Min(question.Title.Length, 90)]
-                ),
-                cancellationToken: cancellationToken
+                question.Title[..Math.Min(question.Title.Length, 90)],
+                cancellationToken
             );
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
-            var existing = await client.GetChannelAsync(
-                messageId.Value,
-                cancellationToken: cancellationToken
-            );
-            if (existing is not GuildThread recovered || recovered.ParentId != channelId)
+            var recovered = await client.GetGuildThreadAsync(messageId.Value, cancellationToken);
+            if (recovered?.ParentId != channelId)
                 throw;
             thread = recovered;
         }
@@ -90,13 +82,7 @@ public sealed class DiscordQuestionMessages(
                 is not null
             )
                 continue;
-            await client.SendMessageAsync(
-                threadId,
-                new MessageProperties()
-                    .WithContent(parts[index])
-                    .WithAllowedMentions(AllowedMentionsProperties.None),
-                cancellationToken: cancellationToken
-            );
+            await client.SendMessageAsync(threadId, parts[index], [], cancellationToken);
         }
     }
 
@@ -134,11 +120,9 @@ public sealed class DiscordQuestionMessages(
         await client.ModifyMessageAsync(
             location.ChannelId,
             location.MessageId,
-            message =>
-                message
-                    .WithContent(Format(question))
-                    .WithAllowedMentions(AllowedMentionsProperties.None),
-            cancellationToken: cancellationToken
+            Format(question),
+            [],
+            cancellationToken
         );
         await EnsureAnswerNoticeAsync(question, location.ThreadId, cancellationToken);
         return location;
@@ -165,12 +149,9 @@ public sealed class DiscordQuestionMessages(
             return;
         await client.SendMessageAsync(
             threadId,
-            new MessageProperties()
-                .WithContent(
-                    $"Réponse validée par <@{question.Answer.ValidatedByDiscordId}>. {marker}"
-                )
-                .WithAllowedMentions(AllowedMentionsProperties.None),
-            cancellationToken: cancellationToken
+            $"Réponse validée par <@{question.Answer.ValidatedByDiscordId}>. {marker}",
+            [],
+            cancellationToken
         );
     }
 

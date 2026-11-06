@@ -1,10 +1,31 @@
 using System.Runtime.CompilerServices;
 using RustkinsDiscordBot.Api;
+using RustkinsDiscordBot.Api.Discord;
 
 namespace RustkinsDiscordBot.UnitTests;
 
 public sealed class DiscordMessageReconcilerTests
 {
+    [Fact]
+    public async Task DiscordBoundary_UsesBoundedPageSizeAndCachesBotIdentity()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var client = new FakeDiscordRestClient();
+        client.Messages.AddRange([
+            new DiscordRestMessage(1, 7, "marker", now),
+            new DiscordRestMessage(2, client.CurrentUserId, "marker", now),
+        ]);
+        var reconciler = new DiscordMessageReconciler(client);
+
+        var first = await reconciler.FindAsync(10, "marker", now, default);
+        var second = await reconciler.FindAsync(10, "marker", now, default);
+
+        Assert.Equal((ulong)2, first?.Id);
+        Assert.Equal((ulong)2, second?.Id);
+        Assert.Equal(1, client.CurrentUserCalls);
+        Assert.Equal(DiscordMessageReconciler.PageSize, client.RequestedBatchSize);
+    }
+
     [Fact]
     public async Task MarkerAfterMoreThanOnePage_IsFoundWithinBound()
     {
