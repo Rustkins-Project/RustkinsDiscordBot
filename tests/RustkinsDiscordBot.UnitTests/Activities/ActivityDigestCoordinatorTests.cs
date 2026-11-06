@@ -205,12 +205,13 @@ public sealed class ActivityDigestCoordinatorTests
     {
         public StoredActivityDigest? Value { get; private set; }
 
-        public Task<ActivityDigestStage?> GetDueStageAsync(
-            DateOnly reportDate,
+        public Task<IReadOnlyList<ActivityDigestWorkItem>> GetDueStagesAsync(
+            DateOnly currentReportDate,
+            bool scheduleCurrentPublication,
             DateTimeOffset now,
             bool summaryEnabled,
             CancellationToken cancellationToken
-        ) => Task.FromResult<ActivityDigestStage?>(null);
+        ) => Task.FromResult<IReadOnlyList<ActivityDigestWorkItem>>([]);
 
         public Task StartAttemptAsync(
             DateOnly reportDate,

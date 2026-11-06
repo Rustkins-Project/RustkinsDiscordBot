@@ -17,32 +17,58 @@ public sealed class SqliteActivityDigestStore(BotDbContext db, TimeProvider? tim
     private const int MaximumPublicationAttempts = 5;
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
-    public async Task<ActivityDigestStage?> GetDueStageAsync(
-        DateOnly reportDate,
+    public async Task<IReadOnlyList<ActivityDigestWorkItem>> GetDueStagesAsync(
+        DateOnly currentReportDate,
+        bool scheduleCurrentPublication,
         DateTimeOffset now,
         bool summaryEnabled,
         CancellationToken cancellationToken
     )
     {
-        var row = await db
+        var currentKey = Key(currentReportDate);
+        var rows = await db
             .ActivityDigests.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.ReportDate == Key(reportDate), cancellationToken);
-        if (row is null)
-            return ActivityDigestStage.Publication;
-        if (row.PublishedAt is null)
-            return
-                row.PublicationState != Failed
-                && (row.PublicationNextAttemptAt is null || row.PublicationNextAttemptAt <= now)
-                ? ActivityDigestStage.Publication
-                : null;
-        if (!summaryEnabled || row.SummaryPublishedAt is not null || row.SummaryState == Failed)
-            return null;
-        return
-            row.SummaryState == None
-            || row.SummaryNextAttemptAt is null
-            || row.SummaryNextAttemptAt <= now
-            ? ActivityDigestStage.Summary
-            : null;
+            .Where(row =>
+                row.ReportDate.CompareTo(currentKey) <= 0
+                && (
+                    row.PublishedAt == null
+                        && row.PublicationState != Failed
+                        && (
+                            row.PublicationNextAttemptAt == null
+                            || row.PublicationNextAttemptAt <= now
+                        )
+                    || summaryEnabled
+                        && row.PublishedAt != null
+                        && row.SummaryPublishedAt == null
+                        && row.SummaryState != Failed
+                        && (
+                            row.SummaryState == None
+                            || row.SummaryNextAttemptAt == null
+                            || row.SummaryNextAttemptAt <= now
+                        )
+                )
+            )
+            .OrderBy(row => row.ReportDate)
+            .Select(row => new { row.ReportDate, row.PublishedAt })
+            .ToListAsync(cancellationToken);
+        var work = rows.Select(row => new ActivityDigestWorkItem(
+                DateOnly.ParseExact(row.ReportDate, "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                row.PublishedAt is null
+                    ? ActivityDigestStage.Publication
+                    : ActivityDigestStage.Summary
+            ))
+            .ToList();
+        if (
+            scheduleCurrentPublication
+            && !await db.ActivityDigests.AnyAsync(
+                row => row.ReportDate == currentKey,
+                cancellationToken
+            )
+        )
+            work.Add(
+                new ActivityDigestWorkItem(currentReportDate, ActivityDigestStage.Publication)
+            );
+        return work;
     }
 
     public async Task StartAttemptAsync(

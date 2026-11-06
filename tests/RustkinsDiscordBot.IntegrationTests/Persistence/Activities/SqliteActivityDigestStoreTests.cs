@@ -76,10 +76,14 @@ public sealed class SqliteActivityDigestStoreTests
                 default
             )
         );
-        Assert.Null(await store.GetDueStageAsync(reportDate, Now.AddMinutes(14), true, default));
+        Assert.Empty(
+            await store.GetDueStagesAsync(reportDate, true, Now.AddMinutes(14), true, default)
+        );
         Assert.Equal(
-            ActivityDigestStage.Publication,
-            await store.GetDueStageAsync(reportDate, Now.AddMinutes(15), true, default)
+            new ActivityDigestWorkItem(reportDate, ActivityDigestStage.Publication),
+            Assert.Single(
+                await store.GetDueStagesAsync(reportDate, true, Now.AddMinutes(15), true, default)
+            )
         );
 
         var digest = new ActivityDigest(
@@ -118,6 +122,18 @@ public sealed class SqliteActivityDigestStoreTests
         Assert.Equal(6, row?.SummaryAttempts);
         Assert.Equal("network_error", row?.SummaryError);
         Assert.Equal(Now.AddHours(6).Add(retryDelay), row?.SummaryNextAttemptAt);
+        Assert.Equal(
+            new ActivityDigestWorkItem(reportDate, ActivityDigestStage.Summary),
+            Assert.Single(
+                await store.GetDueStagesAsync(
+                    reportDate.AddDays(1),
+                    false,
+                    Now.AddDays(1),
+                    true,
+                    default
+                )
+            )
+        );
     }
 
     private static ProjectActivity Activity(

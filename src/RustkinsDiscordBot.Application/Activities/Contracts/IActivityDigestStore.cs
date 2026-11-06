@@ -4,8 +4,9 @@ namespace RustkinsDiscordBot.Application.Activities.Contracts;
 
 public interface IActivityDigestStore
 {
-    Task<ActivityDigestStage?> GetDueStageAsync(
-        DateOnly reportDate,
+    Task<IReadOnlyList<ActivityDigestWorkItem>> GetDueStagesAsync(
+        DateOnly currentReportDate,
+        bool scheduleCurrentPublication,
         DateTimeOffset now,
         bool summaryEnabled,
         CancellationToken cancellationToken
