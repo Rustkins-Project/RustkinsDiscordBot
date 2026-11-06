@@ -97,27 +97,27 @@ public sealed class DiscordActivityDigestMessages(
         }
     }
 
-    private static string TypeLabel(string type) =>
+    private static string TypeLabel(ActivityType type) =>
         type switch
         {
-            "quick_task" => "Tâche rapide",
-            "feature" => "Fonctionnalité",
-            "bugfix" => "Correction",
-            "maintenance" => "Maintenance",
-            "documentation" => "Documentation",
-            "research" => "Recherche",
-            "other" => "Autre",
+            ActivityType.QuickTask => "Tâche rapide",
+            ActivityType.Feature => "Fonctionnalité",
+            ActivityType.Bugfix => "Correction",
+            ActivityType.Maintenance => "Maintenance",
+            ActivityType.Documentation => "Documentation",
+            ActivityType.Research => "Recherche",
+            ActivityType.Other => "Autre",
             _ => throw new ArgumentOutOfRangeException(nameof(type)),
         };
 
-    private static string StatusLabel(string status) =>
+    private static string StatusLabel(ActivityStatus status) =>
         status switch
         {
-            "in_progress" => "🟡 En cours",
-            "blocked" => "🔴 Bloquée",
-            "paused" => "⏸️ En pause",
-            "completed" => "🟢 Terminée",
-            "abandoned" => "⚫ Abandonnée",
+            ActivityStatus.InProgress => "🟡 En cours",
+            ActivityStatus.Blocked => "🔴 Bloquée",
+            ActivityStatus.Paused => "⏸️ En pause",
+            ActivityStatus.Completed => "🟢 Terminée",
+            ActivityStatus.Abandoned => "⚫ Abandonnée",
             _ => throw new ArgumentOutOfRangeException(nameof(status)),
         };
 

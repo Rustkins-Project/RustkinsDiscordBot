@@ -179,7 +179,7 @@ public sealed class DiscordPullRequestMessagesTests
             "feature",
             "main",
             "abcdef123",
-            "open",
+            PullRequestState.Open,
             CreatedAt,
             [],
             [],

@@ -96,7 +96,16 @@ public sealed class ActivityDigestWorkerTests
             historicalDate,
             Now.AddDays(-2),
             Now.AddDays(-2),
-            [new ProjectActivity("1", "alice", "Work", "feature", "in_progress", Now)]
+            [
+                new ProjectActivity(
+                    "1",
+                    "alice",
+                    "Work",
+                    ActivityType.Feature,
+                    ActivityStatus.InProgress,
+                    Now
+                ),
+            ]
         );
         var store = new Store(new StoredActivityDigest(digest, false, null, false));
         var messages = new Messages();
@@ -125,7 +134,14 @@ public sealed class ActivityDigestWorkerTests
     {
         public Task<IReadOnlyList<ProjectActivity>> GetAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<ProjectActivity>>([
-                new ProjectActivity("1", "alice", "Work", "feature", "in_progress", Now),
+                new ProjectActivity(
+                    "1",
+                    "alice",
+                    "Work",
+                    ActivityType.Feature,
+                    ActivityStatus.InProgress,
+                    Now
+                ),
             ]);
     }
 

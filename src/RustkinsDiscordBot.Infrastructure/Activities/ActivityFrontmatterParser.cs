@@ -7,26 +7,6 @@ namespace RustkinsDiscordBot.Infrastructure.Activities;
 
 internal static class ActivityFrontmatterParser
 {
-    private static readonly HashSet<string> Types =
-    [
-        "quick_task",
-        "feature",
-        "bugfix",
-        "maintenance",
-        "documentation",
-        "research",
-        "other",
-    ];
-
-    private static readonly HashSet<string> Statuses =
-    [
-        "in_progress",
-        "blocked",
-        "paused",
-        "completed",
-        "abandoned",
-    ];
-
     public static ProjectActivity Parse(string markdown, string path)
     {
         using var reader = new StringReader(markdown);
@@ -58,12 +38,8 @@ internal static class ActivityFrontmatterParser
         var id = Required(values, "id", path);
         var profile = Required(values, "profile", path);
         var title = Required(values, "title", path);
-        var type = Required(values, "type", path);
-        var status = Required(values, "status", path);
-        if (!Types.Contains(type))
-            throw Invalid(path, $"unknown activity type '{type}'");
-        if (!Statuses.Contains(status))
-            throw Invalid(path, $"unknown activity status '{status}'");
+        var type = ParseType(Required(values, "type", path), path);
+        var status = ParseStatus(Required(values, "status", path), path);
         if (
             !DateTimeOffset.TryParse(
                 Required(values, "updated_at", path),
@@ -144,6 +120,30 @@ internal static class ActivityFrontmatterParser
         if (!values.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value))
             throw Invalid(path, $"{key} is required");
         return value;
+    }
+
+    private static ActivityType ParseType(string value, string path)
+    {
+        try
+        {
+            return ActivityTypeValues.Parse(value);
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            throw Invalid(path, $"unknown activity type '{value}'", exception);
+        }
+    }
+
+    private static ActivityStatus ParseStatus(string value, string path)
+    {
+        try
+        {
+            return ActivityStatusValues.Parse(value);
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            throw Invalid(path, $"unknown activity status '{value}'", exception);
+        }
     }
 
     private static InvalidOperationException Invalid(

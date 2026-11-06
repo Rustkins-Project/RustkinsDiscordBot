@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.Options;
 using RustkinsDiscordBot.Application.Activities.Configuration;
+using RustkinsDiscordBot.Application.Activities.Models;
 using RustkinsDiscordBot.Infrastructure.Activities;
 using RustkinsDiscordBot.Infrastructure.GitHub;
 
@@ -33,8 +34,8 @@ public sealed class GitHubProjectActivitySourceTests
         Assert.Equal("activity-123", activity.Id);
         Assert.Equal("Alexis", activity.Profile);
         Assert.Equal("Corriger le rapport", activity.Title);
-        Assert.Equal("bugfix", activity.Type);
-        Assert.Equal("in_progress", activity.Status);
+        Assert.Equal(ActivityType.Bugfix, activity.Type);
+        Assert.Equal(ActivityStatus.InProgress, activity.Status);
         Assert.Equal("Corriger la génération du rapport.", activity.Summary);
         Assert.Contains("Tests ajoutés", activity.Journal);
         Assert.Equal("Attente de la validation humaine.", activity.Blockers);

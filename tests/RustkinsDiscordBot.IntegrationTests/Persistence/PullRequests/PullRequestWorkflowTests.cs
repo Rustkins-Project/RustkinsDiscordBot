@@ -50,7 +50,7 @@ public sealed class PullRequestWorkflowTests
         source.Snapshot = source.Snapshot with
         {
             Title = "Updated",
-            State = "merged",
+            State = PullRequestState.Merged,
             CommentCount = 4,
         };
         await coordinator.SynchronizeAsync(Key, default);
@@ -63,7 +63,7 @@ public sealed class PullRequestWorkflowTests
         Assert.Contains("Commentaires : 4", messages.LastContent);
         await using (var check = database.CreateContext())
             Assert.NotNull((await check.TrackedPullRequests.SingleAsync()).ClosedAt);
-        source.Snapshot = source.Snapshot with { State = "open" };
+        source.Snapshot = source.Snapshot with { State = PullRequestState.Open };
         await coordinator.SynchronizeAsync(Key, default);
         await using (var check = database.CreateContext())
             Assert.Null((await check.TrackedPullRequests.SingleAsync()).ClosedAt);
@@ -99,7 +99,7 @@ public sealed class PullRequestWorkflowTests
         Assert.Single(messages.Reminders);
         Assert.Equal((ulong)200, Assert.Single(messages.Reminders[0]));
         Assert.Empty(await store.GetPendingRemindersAsync(now.AddDays(1), default));
-        source.Snapshot = source.Snapshot with { State = "draft" };
+        source.Snapshot = source.Snapshot with { State = PullRequestState.Draft };
         await coordinator.RemindAsync(
             (await store.FindAsync(Key, default))!,
             now.AddDays(3),
@@ -168,7 +168,7 @@ public sealed class PullRequestWorkflowTests
                 "feature",
                 "main",
                 "abcd",
-                "open",
+                PullRequestState.Open,
                 DateTimeOffset.UtcNow.AddHours(-50),
                 ["alice"],
                 [],

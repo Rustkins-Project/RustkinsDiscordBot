@@ -89,7 +89,7 @@ public sealed class PullRequestWorkerTests
         );
 
     private static TrackedPullRequest Tracked() =>
-        new(Key, 10, 20, "open", Now.AddDays(-3), null, 0);
+        new(Key, 10, 20, PullRequestState.Open, Now.AddDays(-3), null, 0);
 
     private static TeamDirectory Team() =>
         new([new TeamMemberInput(1, "alice"), new(2, "bob"), new(3, "charlie")]);
@@ -117,7 +117,7 @@ public sealed class PullRequestWorkerTests
                     "feature",
                     "main",
                     "abc",
-                    "open",
+                    PullRequestState.Open,
                     Now.AddDays(-3),
                     ["bob"],
                     [],

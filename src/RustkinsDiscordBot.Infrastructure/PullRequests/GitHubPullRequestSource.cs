@@ -23,10 +23,10 @@ public sealed class GitHubPullRequestSource(GitHubApiClient api) : IPullRequestS
         )
             throw new InvalidOperationException("GitHub repository identity changed.");
         var state =
-            root.GetProperty("merged").GetBoolean() ? "merged"
-            : root.GetProperty("state").GetString() == "closed" ? "closed"
-            : root.GetProperty("draft").GetBoolean() ? "draft"
-            : "open";
+            root.GetProperty("merged").GetBoolean() ? PullRequestState.Merged
+            : root.GetProperty("state").GetString() == "closed" ? PullRequestState.Closed
+            : root.GetProperty("draft").GetBoolean() ? PullRequestState.Draft
+            : PullRequestState.Open;
         var reviewers = root.GetProperty("requested_reviewers")
             .EnumerateArray()
             .Select(item => item.GetProperty("login").GetString()!)

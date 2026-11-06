@@ -20,8 +20,8 @@ public sealed class WorkflowCoordinator(
         {
             WorkflowNotificationKind? opposite = delivery.Run.Conclusion switch
             {
-                "failure" => WorkflowNotificationKind.Recovery,
-                "success" => WorkflowNotificationKind.Failure,
+                WorkflowConclusion.Failure => WorkflowNotificationKind.Recovery,
+                WorkflowConclusion.Success => WorkflowNotificationKind.Failure,
                 _ => null,
             };
             if (opposite is not null)
@@ -36,7 +36,7 @@ public sealed class WorkflowCoordinator(
                         await store.CompleteNotificationAsync(notification.Id, cancellationToken);
         }
         var failedJobs =
-            delivery.Run.Conclusion == "failure" && !obsolete
+            delivery.Run.Conclusion == WorkflowConclusion.Failure && !obsolete
                 ? await jobs.GetFailedJobsAsync(delivery.Run, cancellationToken)
                 : [];
         await store.ApplyAsync(delivery, failedJobs, cancellationToken);

@@ -10,7 +10,7 @@ public sealed record WorkflowRun(
     long RunId,
     int RunNumber,
     int Attempt,
-    string Conclusion,
+    WorkflowConclusion Conclusion,
     string HeadSha,
     string Url
 );

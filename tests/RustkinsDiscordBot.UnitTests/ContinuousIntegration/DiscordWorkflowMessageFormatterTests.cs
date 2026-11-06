@@ -37,7 +37,7 @@ public sealed class DiscordWorkflowMessageFormatterTests
             100 + number,
             number,
             attempt,
-            conclusion,
+            WorkflowConclusionValues.Parse(conclusion),
             "abcdef123456",
             $"https://github.com/Rustkins/bot/actions/runs/{100 + number}"
         );

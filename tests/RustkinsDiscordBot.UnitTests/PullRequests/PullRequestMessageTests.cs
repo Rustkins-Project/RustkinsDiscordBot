@@ -72,7 +72,7 @@ public sealed class PullRequestMessageTests
                 "feature",
                 "main",
                 "abcd",
-                "open",
+                PullRequestState.Open,
                 DateTimeOffset.UtcNow.AddHours(-50),
                 ["alice"],
                 [],

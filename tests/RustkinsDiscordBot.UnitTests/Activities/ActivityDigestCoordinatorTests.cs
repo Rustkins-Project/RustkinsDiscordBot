@@ -169,7 +169,15 @@ public sealed class ActivityDigestCoordinatorTests
         DateTimeOffset updatedAt,
         string? title = null,
         string type = "feature"
-    ) => new(id, profile, title ?? id, type, status, updatedAt);
+    ) =>
+        new(
+            id,
+            profile,
+            title ?? id,
+            ActivityTypeValues.Parse(type),
+            ActivityStatusValues.Parse(status),
+            updatedAt
+        );
 
     private sealed class Activities(IReadOnlyList<ProjectActivity> values) : IProjectActivitySource
     {

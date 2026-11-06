@@ -90,8 +90,12 @@ public sealed class GitHubWebhookController(
                     if (root.GetProperty("action").GetString() != "completed")
                         return NoContent();
                     var workflow = root.GetProperty("workflow_run");
-                    var conclusion = workflow.GetProperty("conclusion").GetString();
-                    if (conclusion is not ("failure" or "success" or "cancelled"))
+                    if (
+                        !WorkflowConclusionValues.TryParse(
+                            workflow.GetProperty("conclusion").GetString(),
+                            out var conclusion
+                        )
+                    )
                         return NoContent();
                     var branch = workflow.GetProperty("head_branch").GetString();
                     int? prNumber = null;

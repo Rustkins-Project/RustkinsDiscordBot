@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using RustkinsDiscordBot.Application.Monitoring.Models;
+using RustkinsDiscordBot.Domain.PullRequests;
 using RustkinsDiscordBot.Domain.Questions;
 using RustkinsDiscordBot.Infrastructure.Persistence;
 using RustkinsDiscordBot.Infrastructure.Persistence.Entities;
@@ -18,7 +19,11 @@ public sealed class SqliteRetentionStore(BotDbContext db)
     {
         await db
             .TrackedPullRequests.Where(row =>
-                (row.State == "closed" || row.State == "merged") && row.ClosedAt == null
+                (
+                    row.State == PullRequestState.Closed.ToValue()
+                    || row.State == PullRequestState.Merged.ToValue()
+                )
+                && row.ClosedAt == null
             )
             .ExecuteUpdateAsync(
                 setters => setters.SetProperty(row => row.ClosedAt, now),
@@ -146,7 +151,10 @@ public sealed class SqliteRetentionStore(BotDbContext db)
                     INSERT INTO "RetentionPullRequestBatch" ("RepositoryId", "Number")
                     SELECT "pullRequest"."RepositoryId", "pullRequest"."Number"
                     FROM "TrackedPullRequests" AS "pullRequest"
-                    WHERE "pullRequest"."State" IN ('closed', 'merged')
+                    WHERE "pullRequest"."State" IN (
+                        {PullRequestState.Closed.ToValue()},
+                        {PullRequestState.Merged.ToValue()}
+                    )
                       AND "pullRequest"."ClosedAt" < {closedCutoff.ToUnixTimeMilliseconds()}
                       AND NOT EXISTS (
                           SELECT 1

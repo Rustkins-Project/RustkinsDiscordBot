@@ -28,7 +28,11 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
                 cancellationToken
             );
         return state is not null
-            && new WorkflowCursor(state.RunNumber, state.Attempt, state.Conclusion).HasSeen(run);
+            && new WorkflowCursor(
+                state.RunNumber,
+                state.Attempt,
+                state.Conclusion is null ? null : WorkflowConclusionValues.Parse(state.Conclusion)
+            ).HasSeen(run);
     }
 
     public async Task<bool> EnqueueAsync(
@@ -53,7 +57,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
                 RunId = run.RunId,
                 RunNumber = run.RunNumber,
                 Attempt = run.Attempt,
-                Conclusion = run.Conclusion,
+                Conclusion = run.Conclusion.ToValue(),
                 HeadSha = run.HeadSha,
                 Url = run.Url,
                 ReceivedAt = now,
@@ -114,7 +118,11 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
         );
         var cursor = state is null
             ? new WorkflowCursor(0, 0, null)
-            : new WorkflowCursor(state.RunNumber, state.Attempt, state.Conclusion);
+            : new WorkflowCursor(
+                state.RunNumber,
+                state.Attempt,
+                state.Conclusion is null ? null : WorkflowConclusionValues.Parse(state.Conclusion)
+            );
         if (!cursor.HasSeen(run))
         {
             state ??= new CiWorkflowStateRow
@@ -156,7 +164,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
             }
             state.RunNumber = run.RunNumber;
             state.Attempt = run.Attempt;
-            state.Conclusion = cursor.NextConclusion(run);
+            state.Conclusion = cursor.NextConclusion(run)?.ToValue();
         }
         row.State = DurableQueueState.Completed.ToValue();
         await DurableQueueCheckpoint.RecordAsync(
@@ -312,7 +320,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
             RunId = run.RunId,
             RunNumber = run.RunNumber,
             Attempt = run.Attempt,
-            Conclusion = run.Conclusion,
+            Conclusion = run.Conclusion.ToValue(),
             HeadSha = run.HeadSha,
             Url = run.Url,
             Kind = kind.ToValue(),
@@ -333,7 +341,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
             row.RunId,
             row.RunNumber,
             row.Attempt,
-            row.Conclusion,
+            WorkflowConclusionValues.Parse(row.Conclusion),
             row.HeadSha,
             row.Url
         );
@@ -349,7 +357,7 @@ public sealed class SqliteWorkflowStore(BotDbContext db, TimeProvider? timeProvi
             row.RunId,
             row.RunNumber,
             row.Attempt,
-            row.Conclusion,
+            WorkflowConclusionValues.Parse(row.Conclusion),
             row.HeadSha,
             row.Url
         );
