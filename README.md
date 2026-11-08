@@ -30,6 +30,8 @@ Un agent crée une question par `POST /internal/questions` avec `Authorization: 
 
 Dans le thread Discord, un membre de l'équipe sélectionne un message et utilise la commande contextuelle « Valider comme réponse ». Le bot vérifie son ID Discord, le thread et la question en attente, puis conserve le texte exact du message sélectionné. Une discussion ordinaire ne valide rien. Le traitement différé et les notifications reprennent après redémarrage ; après cinq échecs, l'opération apparaît dans la file en erreur de `/internal/status` et le statut de publication de la question vaut `failed`.
 
+Pour l'intégration avec les futurs skills Codex/Claude Code (contrat JSON, idempotence, reprise des questions, identité et gestion UTF-8), consulter [le guide RustkinsSkills](docs/03-rustkins-skills-client-integration.md). Il documente l'API **existante**, sans nouvelle fonctionnalité côté bot.
+
 ## Jalon D3 : alertes GitHub Actions
 
 Accorder à la GitHub App la permission **Actions: Read** et activer l'événement webhook `workflow_run`. Renseigner `DISCORD_CI_ALERTS_CHANNEL_ID` dans `.env` avec l'ID du canal Discord dédié. Le bot accepte uniquement `workflow_run.completed` des dépôts autorisés. Pour un échec, il récupère les noms des jobs de la tentative exacte et publie le dépôt, le workflow, la branche ou PR, le SHA court, le statut et le lien GitHub Actions. Si les noms des jobs sont indisponibles, l'alerte part sans eux. Le bot ne demande ni ne publie les logs des jobs.
