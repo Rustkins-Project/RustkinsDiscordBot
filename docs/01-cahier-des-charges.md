@@ -449,11 +449,11 @@ Valider les paramètres au démarrage. Ne pas afficher de secrets dans les journ
 - Aucune connexion ou permission Azure DevOps n'est nécessaire pour démarrer le bot.
 - Tests d'intégration avec SQLite temporaire et clients Discord/GitHub simulés.
 
-## 14. Plan de livraison proposé
+## 14. Jalons livrés
 
-Chaque jalon est testable indépendamment et ne correspond pas à une version du produit Rustkins.
+Les jalons D0 à D5 sont implémentés. Chacun est testable indépendamment et ne correspond pas à une version du produit Rustkins.
 
-| Jalon | Résultat livrable |
+| Jalon | Résultat livré |
 |---|---|
 | **D0 — Socle** | .NET 10, **NetCord**, SQLite, configuration, Docker, API interne authentifiée, tests |
 | **D1 — PR** | GitHub App dédiée, webhooks signés, messages PR, reviewers, checks/commentaires/reviews, relances |

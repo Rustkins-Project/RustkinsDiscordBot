@@ -1,7 +1,7 @@
 # Intégration de RustkinsSkills avec les questions du Discord Bot
 
-> **Statut :** contrat documentaire pour le futur skill `rustkins-ask-team` ; les routes D2 décrites ici **existent déjà**. Aucun nouvel endpoint n'est requis pour le premier lot.
-> Source : `src/RustkinsDiscordBot.Api/Questions/QuestionsController.cs` et `docs/01-cahier-des-charges.md`.
+> **Statut :** contrat de l'intégration disponible entre le skill [`rustkins-ask-team`](https://github.com/Rustkins-Project/RustkinsSkills/blob/main/skills/rustkins-ask-team/SKILL.md) et les routes D2 existantes. Une recette locale a publié une question et relu sa réponse validée par un membre de l'équipe ; les tests automatisés du client simulent les appels HTTP.
+> Sources : `src/RustkinsDiscordBot.Api/Questions/QuestionsController.cs`, `docs/01-cahier-des-charges.md` et [guide du client](https://github.com/Rustkins-Project/RustkinsSkills/blob/main/skills/rustkins-ask-team/references/questions-workflow.md).
 
 ## Frontière de responsabilités
 
@@ -11,7 +11,7 @@
 - **RustkinsActivity** : trace qu'une intervention est `blocked`, `paused` ou reprise, sans synchroniser d'état Azure.
 - **Azure Boards et GitHub** : suivent leurs propres work items et PR ; **le bot n'intègre pas Azure DevOps**.
 
-L'ancien RustkinsMCP n'est pas un client requis. Le skill utilise une petite intégration HTTP privée, pas un nouveau serveur, et `gh`/`az` restent les outils privilégiés pour les autres domaines.
+L'ancien RustkinsMCP n'est pas un client requis. Le skill utilise son client HTTP privé `questions.py`, pas un nouveau serveur, et `gh`/`az` restent les outils privilégiés pour les autres domaines.
 
 ## Routes D2 disponibles
 
@@ -56,10 +56,10 @@ Le statut métier est `pending` ou `answered`. Le statut de publication Discord 
 
 1. Chercher d'abord une décision existante dans RustkinsDocs et vérifier les faits dans Azure/GitHub ; éviter une question déjà résolue.
 2. Définir une question courte, précise et contextualisée, avec références valides ; refuser les secrets, les transcripts complets et les informations personnelles superflues.
-3. Générer **une** clé UUID d'idempotence par question logique ; persister localement cette clé et l'ID retourné, avec contexte minimal permettant la reprise, dans un répertoire hors Git.
-4. POST en JSON UTF-8 ; vérifier le code HTTP et conserver `question_id` avant d'annoncer que la question existe.
+3. Écrire le titre, la question, le contexte et les références dans un fichier JSON UTF-8 hors dépôt, sans clé d'idempotence. `questions.py prepare --input <fichier>` génère et persiste **une** clé UUID par contenu et profil, sans conserver le texte ni le jeton.
+4. Lancer `questions.py submit --input <même-fichier>` ; le client POST en JSON UTF-8, vérifie le code HTTP et conserve `question_id` avant d'annoncer que la question existe. Après timeout, reprendre avec le même fichier.
 5. Si `pending` : afficher le lien Discord si disponible, la question en suspens et le moyen de relire plus tard ; aucune attente infinie et aucune reprise autonome de conversation.
-6. Au prochain appel agent, GET avec `question_id` ; seules les données `answer` d'une question réellement `answered` constituent une réponse **validée**. Distinguer l'auteur du message et le membre qui l'a validé.
+6. Au prochain appel agent, `questions.py list` retrouve l'ID local, puis `questions.py get --question-id <UUID>` fait le GET ; seules les données `answer` d'une question réellement `answered` constituent une réponse **validée**. Distinguer l'auteur du message et le membre qui l'a validé.
 7. Si la réponse change une décision durable : préparer document/ADR dans RustkinsDocs, demander la revue humaine appropriée.
 
 ## Résilience, permissions et sécurité
@@ -68,18 +68,15 @@ Le statut métier est `pending` ou `answered`. Le statut de publication Discord 
 - En cas de GET `404` ou `403`, ne pas contourner l'identité du demandeur ni deviner des IDs ; rechercher l'état conservé puis signaler le refus.
 - Respecter le rate limiting du POST, les erreurs `429`, `5xx`, la limite de taille de requête et les timeouts. Un `401` n'est pas un échec transitoire à cacher.
 - Les jetons clients IA ne figurent pas dans le dépôt, `config.json` partagé, les arguments shell journalisés, les messages d'erreur, les PR ou les fiches d'Activity.
-- L'API `/internal/*` reste privée derrière HTTPS. Le jeton de service historique `/internal/status` **n'autorise pas les questions**.
+- L'API `/internal/*` reste privée derrière HTTPS en exploitation. Pour la recette locale seulement, le client accepte HTTP sur les adresses littérales `127.0.0.1` et `::1`, avec le bot lié à la boucle locale. Le jeton de service historique `/internal/status` **n'autorise pas les questions**.
 - L'encodage JSON et les scripts clients préservent les accents français, l'apostrophe, les guillemets et les retours à la ligne (UTF-8, Windows et Linux).
 - Le bot ne se charge pas d'actualiser automatiquement une Task Azure ni de réveiller une session d'agent. L'agent réévalue son blocage à la reprise.
 
-## Tests d'intégration à prévoir côté Skills
+## Vérifications de l'intégration
 
-- POST réussi + GET `pending`.
-- Réessai d'un POST avec **le même** UUID après perte d'accusé de réception → aucune question en double.
-- GET `answered` avec contenu exact, validateur et lien Discord.
-- Distinction `question_id` / `idempotency_key`, identité du demandeur, refus 401/403/404.
-- Publication Discord différée ou en erreur, 429 et indisponibilité réseau.
-- Texte long multiligne en français sans corruption et absence de secrets dans les logs.
+Les tests du client Skills couvrent la préparation, le retry après timeout avec la même clé, `pending` puis `answered`, la séparation par profil, le refus des réponses incomplètes, les erreurs d'authentification sans fuite du jeton et la restriction HTTP à la boucle locale. Les tests automatisés du bot couvrent son API et ses opérations durables séparément.
+
+Une recette sur le bot local a confirmé la publication d'une question, sa validation humaine sur Discord et la lecture de la réponse `answered` par le client. Les autres cas de panne en conditions réelles (publication différée ou en erreur, `429`, indisponibilité réseau) restent à vérifier lors des essais opérationnels ; les tests simulés ne prouvent pas ces parcours distants.
 
 ## Références
 
