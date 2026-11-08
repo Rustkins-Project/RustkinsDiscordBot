@@ -30,7 +30,7 @@ Un agent crée une question par `POST /internal/questions` avec `Authorization: 
 
 Dans le thread Discord, un membre de l'équipe sélectionne un message et utilise la commande contextuelle « Valider comme réponse ». Le bot vérifie son ID Discord, le thread et la question en attente, puis conserve le texte exact du message sélectionné. Une discussion ordinaire ne valide rien. Le traitement différé et les notifications reprennent après redémarrage ; après cinq échecs, l'opération apparaît dans la file en erreur de `/internal/status` et le statut de publication de la question vaut `failed`.
 
-Pour l'intégration avec les futurs skills Codex/Claude Code (contrat JSON, idempotence, reprise des questions, identité et gestion UTF-8), consulter [le guide RustkinsSkills](docs/03-rustkins-skills-client-integration.md). Il documente l'API **existante**, sans nouvelle fonctionnalité côté bot.
+Pour l'intégration avec le skill disponible `rustkins-ask-team` sous Codex et Claude Code (contrat JSON, idempotence, reprise des questions, identité et gestion UTF-8), consulter [le guide client](docs/03-rustkins-skills-client-integration.md). Il documente l'API **existante**, sans nouvelle fonctionnalité côté bot.
 
 ## Jalon D3 : alertes GitHub Actions
 
