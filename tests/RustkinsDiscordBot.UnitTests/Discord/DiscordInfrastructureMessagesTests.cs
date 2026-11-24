@@ -18,6 +18,9 @@ public sealed class DiscordInfrastructureMessagesTests
     {
         var notification = Notification();
         var client = new FakeDiscordRestClient();
+        client.ForumPosts.Add(
+            new DiscordForumPost(90, 90, 30, $"Infrastructure [rustkins-infra:{notification.Id:N}]")
+        );
         client.Messages.Add(
             new DiscordRestMessage(
                 90,
@@ -30,7 +33,7 @@ public sealed class DiscordInfrastructureMessagesTests
 
         await messages.SendAsync(notification, default);
 
-        Assert.Empty(client.Sends);
+        Assert.Empty(client.PostCreations);
     }
 
     [Fact]
@@ -41,11 +44,11 @@ public sealed class DiscordInfrastructureMessagesTests
 
         await messages.SendAsync(Notification(), default);
 
-        var sent = Assert.Single(client.Sends);
-        Assert.Equal((ulong)30, sent.ChannelId);
-        Assert.Empty(sent.AllowedUserIds);
-        Assert.Contains("build", sent.Content);
-        Assert.Contains("@\u200beveryone", sent.Content);
+        var post = Assert.Single(client.PostCreations);
+        Assert.Equal((ulong)30, post.ForumId);
+        Assert.Empty(post.AllowedUserIds);
+        Assert.Contains("build", post.Content);
+        Assert.Contains("@\u200beveryone", post.Content);
     }
 
     [Fact]
@@ -89,7 +92,7 @@ public sealed class DiscordInfrastructureMessagesTests
         );
 
         Assert.Same(forbidden, thrown);
-        Assert.Single(client.Sends);
+        Assert.Single(client.PostCreations);
     }
 
     private static DiscordInfrastructureMessages CreateMessages(FakeDiscordRestClient client) =>

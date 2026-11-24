@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Extensions.Options;
 using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Api.Discord;
 using RustkinsDiscordBot.Application.Activities.Contracts;
 using RustkinsDiscordBot.Application.Activities.Models;
 using RustkinsDiscordBot.Application.Discord;
@@ -9,7 +10,7 @@ using RustkinsDiscordBot.Application.Discord;
 namespace RustkinsDiscordBot.Api.Activities;
 
 public sealed class DiscordActivitySummaryMessages(
-    RestClient client,
+    IDiscordRestClient client,
     DiscordMessageReconciler reconciler,
     IOptions<DiscordOptions> discord
 ) : IActivitySummaryMessages
@@ -25,7 +26,8 @@ public sealed class DiscordActivitySummaryMessages(
         {
             var marker = Marker(digest.ReportDate, index);
             var page = pages[index];
-            var existing = await reconciler.FindAsync(
+            var existing = await reconciler.FindForumPostAsync(
+                discord.Value.GuildId,
                 discord.Value.Channels.Activities,
                 marker,
                 digest.MarkerSince,
@@ -34,24 +36,22 @@ public sealed class DiscordActivitySummaryMessages(
             if (existing is not null)
             {
                 await client.ModifyMessageAsync(
-                    discord.Value.Channels.Activities,
-                    existing.Id,
-                    message =>
-                        message
-                            .WithContent($"{page.Content}\n{marker}")
-                            .WithEmbeds(page.Embeds)
-                            .WithAllowedMentions(AllowedMentionsProperties.None),
-                    cancellationToken: cancellationToken
+                    existing.ThreadId,
+                    existing.MessageId,
+                    $"{page.Content}\n{marker}",
+                    [],
+                    cancellationToken,
+                    page.Embeds
                 );
                 continue;
             }
-            await client.SendMessageAsync(
+            await client.CreateForumPostAsync(
                 discord.Value.Channels.Activities,
-                new MessageProperties()
-                    .WithContent($"{page.Content}\n{marker}")
-                    .WithEmbeds(page.Embeds)
-                    .WithAllowedMentions(AllowedMentionsProperties.None),
-                cancellationToken: cancellationToken
+                ForumPostName.WithMarker("Synthèse d'activité", marker),
+                $"{page.Content}\n{marker}",
+                [],
+                cancellationToken,
+                page.Embeds
             );
         }
     }

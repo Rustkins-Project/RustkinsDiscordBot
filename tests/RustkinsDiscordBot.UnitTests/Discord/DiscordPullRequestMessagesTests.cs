@@ -16,25 +16,25 @@ public sealed class DiscordPullRequestMessagesTests
     private static readonly DateTimeOffset CreatedAt = new(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public async Task NewPullRequest_SendsMessageWithOnlyRequestedMentions()
+    public async Task NewPullRequest_CreatesForumPostWithOnlyRequestedMentions()
     {
-        var client = new FakeDiscordRestClient();
-        client.SentMessageIds.Enqueue(91);
+        var client = new FakeDiscordRestClient { CreatedPost = new(91, 92, 10, "post") };
         var messages = CreateMessages(client);
 
         var reference = await messages.UpsertAsync(Snapshot(), null, "content", [7, 8], default);
 
-        Assert.Equal(new DiscordMessageReference(10, 91), reference);
-        var sent = Assert.Single(client.Sends);
-        Assert.Equal((ulong)10, sent.ChannelId);
-        Assert.Equal("content", sent.Content);
-        Assert.Equal([7UL, 8UL], sent.AllowedUserIds);
+        Assert.Equal(new DiscordMessageReference(91, 92), reference);
+        var post = Assert.Single(client.PostCreations);
+        Assert.Equal((ulong)10, post.ForumId);
+        Assert.Equal("content", post.Content);
+        Assert.Equal([7UL, 8UL], post.AllowedUserIds);
     }
 
     [Fact]
     public async Task ExistingReference_ModifiesMessageWithoutScanningHistory()
     {
         var client = new FakeDiscordRestClient();
+        client.ThreadParents[11] = 10;
         var messages = CreateMessages(client);
 
         var reference = await messages.UpsertAsync(
@@ -55,10 +55,34 @@ public sealed class DiscordPullRequestMessagesTests
     }
 
     [Fact]
+    public async Task ReferenceInOldChannel_IsRecreatedInConfiguredForum()
+    {
+        var client = new FakeDiscordRestClient();
+        client.ThreadParents[11] = null;
+        var messages = CreateMessages(client);
+
+        var reference = await messages.UpsertAsync(
+            Snapshot(),
+            new DiscordMessageReference(11, 92),
+            "updated " + PullRequestMessageMarker.ForPullRequest(42, 7),
+            [],
+            default
+        );
+
+        Assert.Equal(new DiscordMessageReference(300, 300), reference);
+        Assert.Single(client.PostCreations);
+        Assert.Empty(client.Modifications);
+    }
+
+    [Fact]
     public async Task DeletedReference_UsesExistingReconciledMessage()
     {
         var client = new FakeDiscordRestClient();
+        client.ThreadParents[11] = 10;
         client.ModifyFailures.Enqueue(MissingMessage());
+        client.ForumPosts.Add(
+            new DiscordForumPost(93, 93, 10, "PR " + PullRequestMessageMarker.ForPullRequest(42, 7))
+        );
         client.Messages.Add(
             new DiscordRestMessage(
                 93,
@@ -77,9 +101,9 @@ public sealed class DiscordPullRequestMessagesTests
             default
         );
 
-        Assert.Equal(new DiscordMessageReference(10, 93), reference);
+        Assert.Equal(new DiscordMessageReference(93, 93), reference);
         Assert.Equal(2, client.Modifications.Count);
-        Assert.Empty(client.Sends);
+        Assert.Empty(client.PostCreations);
     }
 
     [Fact]
@@ -91,6 +115,7 @@ public sealed class DiscordPullRequestMessagesTests
             new RestError(50013, "Missing Permissions", null)
         );
         var client = new FakeDiscordRestClient();
+        client.ThreadParents[11] = 10;
         client.ModifyFailures.Enqueue(forbidden);
         var messages = CreateMessages(client);
 
@@ -105,7 +130,7 @@ public sealed class DiscordPullRequestMessagesTests
         );
 
         Assert.Same(forbidden, thrown);
-        Assert.Empty(client.Sends);
+        Assert.Empty(client.PostCreations);
         Assert.Equal(0, client.CurrentUserCalls);
     }
 
@@ -138,6 +163,14 @@ public sealed class DiscordPullRequestMessagesTests
     {
         var snapshot = Snapshot();
         var client = new FakeDiscordRestClient();
+        client.ForumPosts.Add(
+            new DiscordForumPost(
+                94,
+                94,
+                10,
+                "Rappel " + PullRequestMessageMarker.ForReminder(42, 7, 2)
+            )
+        );
         client.Messages.Add(
             new DiscordRestMessage(
                 94,
@@ -150,7 +183,7 @@ public sealed class DiscordPullRequestMessagesTests
 
         await messages.RemindAsync(snapshot, 2, [7], default);
 
-        Assert.Empty(client.Sends);
+        Assert.Empty(client.PostCreations);
     }
 
     private static DiscordPullRequestMessages CreateMessages(FakeDiscordRestClient client) =>

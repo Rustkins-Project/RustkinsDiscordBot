@@ -29,6 +29,17 @@ public sealed class DiscordPullRequestMessages(
             return await DiscordReferenceRepair.RecoverAsync(
                 async () =>
                 {
+                    if (
+                        await client.GetThreadParentIdAsync(existing.ChannelId, cancellationToken)
+                        != channelId
+                    )
+                        return await CreateOrReconcileAsync(
+                            snapshot,
+                            channelId,
+                            content,
+                            mentions,
+                            cancellationToken
+                        );
                     await client.ModifyMessageAsync(
                         existing.ChannelId,
                         existing.MessageId,
@@ -69,30 +80,35 @@ public sealed class DiscordPullRequestMessages(
             snapshot.RepositoryId,
             snapshot.Number
         );
-        var message = await reconciler.FindAsync(
+        var post = await reconciler.FindForumPostAsync(
+            options.Value.GuildId,
             channelId,
             marker,
             snapshot.CreatedAt,
             cancellationToken
         );
-        if (message is not null)
+        if (post is not null)
         {
             await client.ModifyMessageAsync(
-                channelId,
-                message.Id,
+                post.ThreadId,
+                post.MessageId,
                 content,
                 allowedUserIds,
                 cancellationToken
             );
-            return new DiscordMessageReference(channelId, message.Id);
+            return new DiscordMessageReference(post.ThreadId, post.MessageId);
         }
-        var messageId = await client.SendMessageAsync(
+        post = await client.CreateForumPostAsync(
             channelId,
+            ForumPostName.WithMarker(
+                $"{snapshot.Repository} #{snapshot.Number} · {snapshot.Title}",
+                marker
+            ),
             content,
             allowedUserIds,
             cancellationToken
         );
-        return new DiscordMessageReference(channelId, messageId);
+        return new DiscordMessageReference(post.ThreadId, post.MessageId);
     }
 
     public async Task RemindAsync(
@@ -109,7 +125,8 @@ public sealed class DiscordPullRequestMessages(
             ordinal
         );
         if (
-            await reconciler.FindAsync(
+            await reconciler.FindForumPostAsync(
+                options.Value.GuildId,
                 channelId,
                 marker,
                 timeProvider.GetUtcNow().AddDays(-7),
@@ -124,6 +141,15 @@ public sealed class DiscordPullRequestMessages(
                 : $"Équipes : {string.Join(", ", snapshot.RequestedTeams.Select(team => DiscordText.Sanitize(team, 100)))}";
         var content =
             $"Rappel review : {snapshot.Repository} #{snapshot.Number} {snapshot.Url} {string.Join(" ", mentions.Select(id => $"<@{id}>"))} {teams} {marker}";
-        await client.SendMessageAsync(channelId, content, mentions, cancellationToken);
+        await client.CreateForumPostAsync(
+            channelId,
+            ForumPostName.WithMarker(
+                $"Rappel review · {snapshot.Repository} #{snapshot.Number}",
+                marker
+            ),
+            content,
+            mentions,
+            cancellationToken
+        );
     }
 }

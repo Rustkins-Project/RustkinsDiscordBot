@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.Options;
-using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Api.Discord;
 using RustkinsDiscordBot.Application.Activities.Contracts;
 using RustkinsDiscordBot.Application.Activities.Models;
 using RustkinsDiscordBot.Application.Discord;
@@ -10,7 +10,7 @@ using RustkinsDiscordBot.Application.Discord;
 namespace RustkinsDiscordBot.Api.Activities;
 
 public sealed class DiscordActivityDigestMessages(
-    RestClient client,
+    IDiscordRestClient client,
     DiscordMessageReconciler reconciler,
     IOptions<DiscordOptions> discord
 ) : IActivityDigestMessages
@@ -23,7 +23,8 @@ public sealed class DiscordActivityDigestMessages(
         for (var index = 0; index < messages.Count; index++)
         {
             var marker = Marker(digest.ReportDate, index);
-            var existing = await reconciler.FindAsync(
+            var existing = await reconciler.FindForumPostAsync(
+                discord.Value.GuildId,
                 discord.Value.Channels.Activities,
                 marker,
                 digest.MarkerSince,
@@ -32,22 +33,20 @@ public sealed class DiscordActivityDigestMessages(
             if (existing is not null)
             {
                 await client.ModifyMessageAsync(
-                    discord.Value.Channels.Activities,
-                    existing.Id,
-                    message =>
-                        message
-                            .WithContent($"{messages[index]}\n{marker}")
-                            .WithAllowedMentions(AllowedMentionsProperties.None),
-                    cancellationToken: cancellationToken
+                    existing.ThreadId,
+                    existing.MessageId,
+                    $"{messages[index]}\n{marker}",
+                    [],
+                    cancellationToken
                 );
                 continue;
             }
-            await client.SendMessageAsync(
+            await client.CreateForumPostAsync(
                 discord.Value.Channels.Activities,
-                new MessageProperties()
-                    .WithContent($"{messages[index]}\n{marker}")
-                    .WithAllowedMentions(AllowedMentionsProperties.None),
-                cancellationToken: cancellationToken
+                ForumPostName.WithMarker("Point d'activité", marker),
+                $"{messages[index]}\n{marker}",
+                [],
+                cancellationToken
             );
         }
     }
