@@ -127,7 +127,16 @@ internal sealed class NetCordDiscordRestClient(RestClient client) : IDiscordRest
         IReadOnlyList<ulong> allowedUserIds,
         CancellationToken cancellationToken,
         IReadOnlyList<EmbedProperties>? embeds = null
-    ) =>
+    )
+    {
+        var channel = await client.GetChannelAsync(channelId, cancellationToken: cancellationToken);
+        if (channel is GuildThread { Metadata.Archived: true })
+            await client.ModifyGuildChannelAsync(
+                channelId,
+                options => options.WithArchived(false),
+                cancellationToken: cancellationToken
+            );
+
         await client.ModifyMessageAsync(
             channelId,
             messageId,
@@ -143,4 +152,5 @@ internal sealed class NetCordDiscordRestClient(RestClient client) : IDiscordRest
             },
             cancellationToken: cancellationToken
         );
+    }
 }
