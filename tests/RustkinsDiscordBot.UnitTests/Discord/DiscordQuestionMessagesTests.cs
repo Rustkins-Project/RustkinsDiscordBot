@@ -47,42 +47,45 @@ public sealed class DiscordQuestionMessagesTests
     }
 
     [Fact]
-    public async Task Publish_CreatesMessageAndThread()
+    public async Task Publish_CreatesForumPostAndUsesItsThread()
     {
-        var client = new FakeDiscordRestClient { CreatedThread = new(300, 20) };
-        client.SentMessageIds.Enqueue(100);
+        var client = new FakeDiscordRestClient();
         var messages = CreateMessages(client);
+        var question = CreateQuestion("Question ?", "Contexte");
 
-        var location = await messages.PublishAsync(
-            CreateQuestion("Question ?", "Contexte"),
-            default
-        );
+        var location = await messages.PublishAsync(question, default);
 
-        Assert.Equal(new QuestionMessageLocation(1, 20, 100, 300), location);
-        var sent = Assert.Single(client.Sends);
-        Assert.Equal((ulong)20, sent.ChannelId);
-        Assert.Empty(sent.AllowedUserIds);
-        var thread = Assert.Single(client.ThreadCreations);
-        Assert.Equal((20UL, 100UL, "Titre"), (thread.ChannelId, thread.MessageId, thread.Name));
+        Assert.Equal(new QuestionMessageLocation(1, 20, 300, 300), location);
+        var post = Assert.Single(client.PostCreations);
+        Assert.Equal((ulong)20, post.ForumId);
+        Assert.StartsWith("Titre", post.Name);
+        Assert.EndsWith($"[rustkins-question:{question.Id:N}]", post.Name);
+        Assert.Empty(post.AllowedUserIds);
+        Assert.Empty(client.Sends);
     }
 
     [Fact]
-    public async Task ExistingThread_IsRecoveredAfterCreateResponseWasLost()
+    public async Task ExistingPost_IsRecoveredAfterCreateResponseWasLost()
     {
-        var client = new FakeDiscordRestClient
-        {
-            ThreadCreationFailure = new InvalidOperationException("Response lost"),
-            RecoveredThread = new DiscordGuildThread(100, 20),
-        };
-        client.SentMessageIds.Enqueue(100);
+        var client = new FakeDiscordRestClient();
+        var question = CreateQuestion("Question ?", "Contexte");
+        client.ForumPosts.Add(
+            new DiscordForumPost(100, 101, 20, $"Titre [rustkins-question:{question.Id:N}]")
+        );
+        client.Messages.Add(
+            new DiscordRestMessage(
+                101,
+                client.CurrentUserId,
+                DiscordQuestionMessages.Format(question),
+                question.CreatedAt
+            )
+        );
         var messages = CreateMessages(client);
 
-        var location = await messages.PublishAsync(
-            CreateQuestion("Question ?", "Contexte"),
-            default
-        );
+        var location = await messages.PublishAsync(question, default);
 
-        Assert.Equal((100UL, 100UL), (location.MessageId, location.ThreadId));
+        Assert.Equal((101UL, 100UL), (location.MessageId, location.ThreadId));
+        Assert.Empty(client.PostCreations);
     }
 
     [Fact]
@@ -90,11 +93,10 @@ public sealed class DiscordQuestionMessagesTests
     {
         var question = CreateQuestion(new string('Q', 4000), new string('C', 2000));
         var parts = DiscordQuestionMessages.FormatThreadParts(question);
-        var client = new FakeDiscordRestClient
-        {
-            ThreadCreationFailure = new InvalidOperationException("Thread already exists"),
-            RecoveredThread = new DiscordGuildThread(100, 20),
-        };
+        var client = new FakeDiscordRestClient();
+        client.ForumPosts.Add(
+            new DiscordForumPost(100, 100, 20, $"Titre [rustkins-question:{question.Id:N}]")
+        );
         client.Messages.Add(
             new DiscordRestMessage(
                 100,
@@ -120,15 +122,14 @@ public sealed class DiscordQuestionMessagesTests
 
         Assert.Equal(new QuestionMessageLocation(1, 20, 100, 100), location);
         Assert.Empty(client.Sends);
-        Assert.Single(client.ThreadCreations);
+        Assert.Empty(client.PostCreations);
     }
 
     [Fact]
     public async Task DeletedAnsweredMessage_IsRepublishedWithAnswerNotice()
     {
-        var client = new FakeDiscordRestClient { CreatedThread = new DiscordGuildThread(300, 20) };
+        var client = new FakeDiscordRestClient();
         client.ModifyFailures.Enqueue(MissingMessage());
-        client.SentMessageIds.Enqueue(200);
         client.SentMessageIds.Enqueue(201);
         var messages = CreateMessages(client);
         var answered = CreateQuestion("Question ?", "Contexte") with
@@ -142,10 +143,33 @@ public sealed class DiscordQuestionMessagesTests
 
         var location = await messages.NotifyAnsweredAsync(answered, default);
 
-        Assert.Equal(new QuestionMessageLocation(1, 20, 200, 300), location);
-        Assert.Equal(2, client.Sends.Count);
-        Assert.Contains("Réponse validée", client.Sends[1].Content);
-        Assert.Equal((ulong)300, client.Sends[1].ChannelId);
+        Assert.Equal(new QuestionMessageLocation(1, 20, 300, 300), location);
+        Assert.Single(client.PostCreations);
+        var notice = Assert.Single(client.Sends);
+        Assert.Contains("Réponse validée", notice.Content);
+        Assert.Equal((ulong)300, notice.ChannelId);
+    }
+
+    [Fact]
+    public async Task AnswerInOldChannel_IsRecreatedInConfiguredForum()
+    {
+        var client = new FakeDiscordRestClient();
+        var messages = CreateMessages(client);
+        var answered = CreateQuestion("Question ?", "Contexte") with
+        {
+            GuildId = 1,
+            ChannelId = 19,
+            MessageId = 100,
+            ThreadId = 101,
+            Answer = new ValidatedAnswer(500, "Réponse", 7, 8, DateTimeOffset.UtcNow),
+        };
+
+        var location = await messages.NotifyAnsweredAsync(answered, default);
+
+        Assert.Equal(new QuestionMessageLocation(1, 20, 300, 300), location);
+        Assert.Single(client.PostCreations);
+        Assert.Empty(client.Modifications);
+        Assert.Single(client.Sends);
     }
 
     [Fact]

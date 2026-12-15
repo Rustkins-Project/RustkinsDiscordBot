@@ -39,8 +39,8 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 
 **PR-01 — Nouvelle pull request**
 - Recevoir `pull_request.opened` depuis les dépôts GitHub explicitement configurés.
-- Publier dans le canal Discord configuré : dépôt, numéro, titre, auteur, description tronquée, lien GitHub, branches, statut draft et reviewers demandés.
-- Une PR = un message Discord suivi ; conserver `channel_id` / `message_id` en SQLite.
+- Publier un post dans le forum Discord configuré : dépôt, numéro, titre, auteur, description tronquée, lien GitHub, branches, statut draft et reviewers demandés.
+- Une PR = un post Discord suivi ; conserver l'ID du fil et celui du message initial en SQLite.
 - Une PR réouverte ou passée en « ready for review » réutilise le message existant.
 
 **PR-02 — Reviewers et mentions**
@@ -70,7 +70,7 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 **Q-01 — Création**
 - Un client IA appelle `POST /internal/questions` avec son propre jeton d'accès configuré.
 - Le bot déduit l'identité du développeur depuis le jeton ; le client ne choisit pas librement l'auteur de la question.
-- Le bot enregistre la question avant de répondre, puis publie un message dans un canal Discord dédié avec un thread de discussion.
+- Le bot enregistre la question avant de répondre, puis crée un post dans un forum Discord dédié ; le post est le fil de discussion.
 - Contenu attendu : titre, question, contexte **explicitement transmis** et références utiles (PR / doc / Work Item).
 - Pas de capture automatique des conversations complètes des agents.
 - Retour au client : `question_id`, `status` et, si disponible, URL Discord.
@@ -265,12 +265,12 @@ Quand `pending`, le champ `answer` vaut `null`. Réponses normalisées, erreurs 
 
 ## 7. Discord — canaux, interactions et identités
 
-**Canaux créés manuellement**, IDs renseignés par configuration (noms indicatifs) :
-- `#pull-requests` : messages PR et rappels.
-- `#ai-questions` : question d'un client IA + thread de discussion.
-- `#ci-alerts` : échec et récupération GitHub Actions.
-- `#dev-infrastructure` : runners hors ligne et jobs GitHub Actions bloqués.
-- `#activities` : point d'activité factuel et rapport IA quotidien.
+**Forums créés manuellement**, IDs renseignés par configuration (noms indicatifs) :
+- `#pull-requests` : posts de PR et rappels.
+- `#ai-questions` : un post par question d'un client IA, directement utilisable comme fil de discussion.
+- `#ci-alerts` : posts d'échec et de récupération GitHub Actions.
+- `#dev-infrastructure` : posts de runners hors ligne et de jobs GitHub Actions bloqués.
+- `#activities` : posts du point d'activité factuel et du rapport IA quotidien.
 
 **Interactions Discord :**
 - Une seule interaction métier : commande contextuelle sur un message du thread de question « Valider comme réponse ».
@@ -407,7 +407,7 @@ Valider les paramètres au démarrage. Ne pas afficher de secrets dans les journ
 ## 13. Tests et critères d'acceptation
 
 ### PR GitHub
-- Une PR ouverte produit un seul message dans le canal configuré.
+- Une PR ouverte produit un seul post dans le forum configuré.
 - Une deuxième livraison identique ne produit aucun doublon.
 - Le message est mis à jour après changement de titre, push, review, check, commentaire, merge et fermeture.
 - Les reviews, checks et commentaires proviennent des données GitHub et sont correctement libellés.
@@ -469,7 +469,7 @@ Il n'y a **pas** de jalon Azure Boards, ni de suivi d'infrastructure extérieur 
 **Choix actés :**
 1. **NetCord** + .NET 10 / ASP.NET Core.
 2. Une **GitHub App propre au bot** pour lire les dépôts et recevoir les webhooks.
-3. Canaux Discord créés manuellement ; ID de chaque canal en configuration.
+3. Canaux Forum Discord créés manuellement, sans tag obligatoire ; ID de chaque forum en configuration.
 4. Mapping **Discord <-> GitHub** uniquement ; aucune identité Azure DevOps dans le bot.
 5. PR GitHub **en lecture seule** : statuts, checks, reviews, commentaires, lien ; pas de bouton de prise en charge ni d'approbation.
 6. Rappels par défaut après **48 heures**, paramètres par variables d'environnement ; pas de gestion d'heures silencieuses au départ.

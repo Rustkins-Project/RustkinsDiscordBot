@@ -1,7 +1,7 @@
 using System.Text;
 using Microsoft.Extensions.Options;
-using NetCord.Rest;
 using RustkinsDiscordBot.Api.Configuration;
+using RustkinsDiscordBot.Api.Discord;
 using RustkinsDiscordBot.Application.ContinuousIntegration;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Contracts;
 using RustkinsDiscordBot.Application.ContinuousIntegration.Models;
@@ -11,7 +11,7 @@ using RustkinsDiscordBot.Domain.ContinuousIntegration;
 namespace RustkinsDiscordBot.Api.ContinuousIntegration;
 
 public sealed class DiscordWorkflowMessages(
-    RestClient client,
+    IDiscordRestClient client,
     DiscordMessageReconciler reconciler,
     IOptions<DiscordOptions> options
 ) : IWorkflowMessages
@@ -24,12 +24,16 @@ public sealed class DiscordWorkflowMessages(
         var channelId = options.Value.Channels.CiAlerts;
         if (await ExistsAsync(notification, cancellationToken))
             return;
-        await client.SendMessageAsync(
+        var marker = Marker(notification.Id);
+        await client.CreateForumPostAsync(
             channelId,
-            new MessageProperties()
-                .WithContent(Format(notification))
-                .WithAllowedMentions(AllowedMentionsProperties.None),
-            cancellationToken: cancellationToken
+            ForumPostName.WithMarker(
+                $"GitHub Actions · {notification.Run.Repository} · {notification.Run.WorkflowName}",
+                marker
+            ),
+            Format(notification),
+            [],
+            cancellationToken
         );
     }
 
@@ -40,7 +44,8 @@ public sealed class DiscordWorkflowMessages(
     {
         var channelId = options.Value.Channels.CiAlerts;
         var marker = Marker(notification.Id);
-        return await reconciler.FindAsync(
+        return await reconciler.FindForumPostAsync(
+            options.Value.GuildId,
             channelId,
             marker,
             notification.CreatedAt,

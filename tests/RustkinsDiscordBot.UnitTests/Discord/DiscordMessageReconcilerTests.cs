@@ -7,6 +7,36 @@ namespace RustkinsDiscordBot.UnitTests;
 public sealed class DiscordMessageReconcilerTests
 {
     [Fact]
+    public async Task ForumPost_IsMatchedByNameAndBotOwnedStarterMessage()
+    {
+        var client = new FakeDiscordRestClient();
+        client.ForumPosts.AddRange([
+            new DiscordForumPost(90, 90, 10, "Post marker"),
+            new DiscordForumPost(91, 91, 10, "Post marker"),
+        ]);
+        client.Messages.AddRange([
+            new DiscordRestMessage(90, 7, "content marker", DateTimeOffset.UtcNow),
+            new DiscordRestMessage(
+                91,
+                client.CurrentUserId,
+                "content marker",
+                DateTimeOffset.UtcNow
+            ),
+        ]);
+        var reconciler = new DiscordMessageReconciler(client);
+
+        var found = await reconciler.FindForumPostAsync(
+            1,
+            10,
+            "marker",
+            DateTimeOffset.UtcNow,
+            default
+        );
+
+        Assert.Equal((ulong)91, found?.ThreadId);
+    }
+
+    [Fact]
     public async Task DiscordBoundary_UsesBoundedPageSizeAndCachesBotIdentity()
     {
         var now = DateTimeOffset.UtcNow;

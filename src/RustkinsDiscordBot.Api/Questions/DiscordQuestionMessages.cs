@@ -22,46 +22,26 @@ public sealed class DiscordQuestionMessages(
     {
         var channelId = options.Value.Channels.AgentQuestions;
         var marker = QuestionMarker(question.Id);
-        var existingMessage = await reconciler.FindAsync(
+        var post = await reconciler.FindForumPostAsync(
+            options.Value.GuildId,
             channelId,
             marker,
             question.CreatedAt,
             cancellationToken
         );
-        ulong? messageId = existingMessage?.Id;
-        if (messageId is null)
-        {
-            messageId = await client.SendMessageAsync(
-                channelId,
-                Format(question),
-                [],
-                cancellationToken
-            );
-        }
-
-        DiscordGuildThread thread;
-        try
-        {
-            thread = await client.CreateGuildThreadAsync(
-                channelId,
-                messageId.Value,
-                question.Title[..Math.Min(question.Title.Length, 90)],
-                cancellationToken
-            );
-        }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            var recovered = await client.GetGuildThreadAsync(messageId.Value, cancellationToken);
-            if (recovered?.ParentId != channelId)
-                throw;
-            thread = recovered;
-        }
-        await PublishFullQuestionAsync(question, thread.Id, cancellationToken);
+        post ??= await client.CreateForumPostAsync(
+            channelId,
+            ForumPostName.WithMarker(question.Title, marker),
+            Format(question),
+            [],
+            cancellationToken
+        );
+        await PublishFullQuestionAsync(question, post.ThreadId, cancellationToken);
         return new QuestionMessageLocation(
             options.Value.GuildId,
             channelId,
-            messageId.Value,
-            thread.Id
+            post.MessageId,
+            post.ThreadId
         );
     }
 
@@ -100,6 +80,12 @@ public sealed class DiscordQuestionMessages(
         )
             throw new InvalidOperationException("Answered question has no Discord location.");
         var current = new QuestionMessageLocation(guildId, channelId, messageId, threadId);
+        if (channelId != options.Value.Channels.AgentQuestions)
+        {
+            var moved = await PublishAsync(question, cancellationToken);
+            await EnsureAnswerNoticeAsync(question, moved.ThreadId, cancellationToken);
+            return moved;
+        }
         return await DiscordReferenceRepair.RecoverAsync(
             () => UpdateAnsweredAsync(question, current, cancellationToken),
             async () =>
@@ -118,7 +104,7 @@ public sealed class DiscordQuestionMessages(
     )
     {
         await client.ModifyMessageAsync(
-            location.ChannelId,
+            location.ThreadId,
             location.MessageId,
             Format(question),
             [],

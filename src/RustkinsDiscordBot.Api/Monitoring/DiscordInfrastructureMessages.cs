@@ -20,7 +20,8 @@ public sealed class DiscordInfrastructureMessages(
     )
     {
         var channelId = options.Value.Channels.Infrastructure;
-        return await reconciler.FindAsync(
+        return await reconciler.FindForumPostAsync(
+            options.Value.GuildId,
             channelId,
             Marker(notification.Id),
             notification.CreatedAt,
@@ -36,8 +37,10 @@ public sealed class DiscordInfrastructureMessages(
     {
         if (await ExistsAsync(notification, cancellationToken))
             return;
-        await client.SendMessageAsync(
+        var marker = Marker(notification.Id);
+        await client.CreateForumPostAsync(
             options.Value.Channels.Infrastructure,
+            ForumPostName.WithMarker($"Infrastructure · {notification.Name}", marker),
             Format(notification),
             [],
             cancellationToken

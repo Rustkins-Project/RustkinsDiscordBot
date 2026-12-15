@@ -32,6 +32,47 @@ public sealed class DiscordMessageReconciler(IDiscordRestClient client)
         );
     }
 
+    public async Task<DiscordForumPost?> FindForumPostAsync(
+        ulong guildId,
+        ulong forumId,
+        string marker,
+        DateTimeOffset createdAt,
+        CancellationToken cancellationToken
+    )
+    {
+        var botId = await GetBotIdAsync(cancellationToken);
+        var notBefore =
+            createdAt <= DateTimeOffset.MinValue + CreationGrace
+                ? DateTimeOffset.MinValue
+                : createdAt - CreationGrace;
+        var posts = client.GetForumPostsAsync(guildId, forumId, notBefore, cancellationToken);
+        await foreach (var post in posts.WithCancellation(cancellationToken))
+        {
+            if (!post.Name.EndsWith(marker, StringComparison.Ordinal))
+                continue;
+            DiscordRestMessage message;
+            try
+            {
+                message = await client.GetMessageAsync(
+                    post.ThreadId,
+                    post.MessageId,
+                    cancellationToken
+                );
+            }
+            catch (NetCord.Rest.RestException exception)
+                when (DiscordReferenceRepair.IsMissing(exception))
+            {
+                continue;
+            }
+            if (
+                message.AuthorId == botId
+                && message.Content.EndsWith(marker, StringComparison.Ordinal)
+            )
+                return post;
+        }
+        return null;
+    }
+
     internal static async Task<T?> FindAsync<T>(
         IAsyncEnumerable<T> messages,
         Func<T, ulong> authorId,
