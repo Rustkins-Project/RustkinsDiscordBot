@@ -1,10 +1,7 @@
 # RustkinsDiscordBot — Cahier des charges fonctionnel et technique
 
-> **Statut :** périmètre et choix techniques validés ; paramètres de déploiement à renseigner  
-> **Version du document :** 0.4
-> **Date :** 5 novembre 2026
-> **Dépôt :** `Rustkins-Project/RustkinsDiscordBot`  
-> **Public cible :** les trois développeurs du projet Rustkins.
+> Mise à jour du 15 décembre 2026 pour les trois développeurs de `Rustkins-Project/RustkinsDiscordBot`.
+> Le périmètre D0 à D5 est repris en Rust. Les paramètres de déploiement restent à renseigner.
 
 ## 1. Objet et périmètre
 
@@ -62,7 +59,7 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 - Premier rappel après **48 h** par défaut ; intervalle entre rappels **48 h** par défaut ; maximum deux rappels automatiques par défaut. Ces trois valeurs sont configurables via variables d'environnement.
 - Mentionner uniquement les reviewers demandés avec un mapping Discord, sinon afficher simplement le lien GitHub.
 - Pas de relance après fermeture, fusion ou lorsque les reviewers demandés ont terminé leurs reviews.
-- Conserver `last_reminded_at` et `reminder_count` en SQLite ; ne pas réinitialiser ces valeurs à chaque webhook.
+- Conserver la date du dernier rappel et le nombre de relances dans `tracked_pr.reminded_at` et `tracked_pr.reminders`. Un webhook ne réinitialise pas ces valeurs.
 - Pas de plage d'heures silencieuses dans la première version.
 
 ### 3.2 Questions soumises par les clients IA via l'API privée
@@ -83,7 +80,7 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 **Q-03 — Validation d'une réponse**
 - Un développeur autorisé sélectionne le **message exact** servant de réponse, via la commande contextuelle Discord « Valider comme réponse ».
 - Le bot vérifie qu'il s'agit bien du thread d'une question ouverte et que l'auteur de l'action est autorisé.
-- Il enregistre un instantané du contenu sélectionné, le `message_id`, l'auteur de la réponse, le validateur et l'horodatage.
+- Il conserve le texte exact du message, son lien Discord avec les identifiants du serveur, du fil et du message, l'auteur, le validateur et l'horodatage. Le lien est figé au moment de la validation, même si le post de la question est ensuite recréé dans un autre forum.
 - Le statut devient `answered` ; le message principal est mis à jour et le bot accuse réception dans le thread.
 - Si le message n'est pas accessible ou ne contient pas une réponse exploitable, la validation échoue explicitement.
 - La sélection d'un message contextuel permet d'éviter, pour ce flux, une lecture automatique de tous les messages du serveur.
@@ -99,13 +96,13 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 
 **CI-01 — Workflow échoué**
 - Consommer `workflow_run.completed` et examiner la conclusion.
-- Notifier les conclusions `failure` (et éventuellement `timed_out` / `action_required` selon configuration).
+- Notifier le passage à `failure`. Les conclusions `timed_out` et `action_required` ne provoquent pas d’alerte de workflow.
 - Message : dépôt, nom du workflow, branche/PR, SHA court, statut, noms des jobs échoués si disponibles et lien GitHub Actions.
 - **Aucun log GitHub Actions dans Discord**, ni complet ni extrait ; pas d'analyse IA.
 
 **CI-02 — Retour au vert**
 - Mémoriser le dernier état par dépôt + workflow + branche/PR.
-- Émettre une seule notification de récupération lors du passage de `failed` à `success`.
+- Émettre une seule notification de récupération lors du passage de `failure` à `success` après un échec annoncé.
 - Ne pas notifier les succès ordinaires, sans échec antérieur.
 - Traiter correctement les reruns, tentatives et arrivées désordonnées.
 
@@ -122,7 +119,7 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 - Enregistrer les transitions en SQLite pour éviter les notifications répétitives.
 
 **INF-02 — Jobs GitHub Actions bloqués**
-- Repérer les jobs `queued` dépassant un seuil de **20 minutes** par défaut, configurable.
+- Repérer les jobs `queued` dépassant un seuil configurable de **20 minutes** par défaut, à compter de la première observation.
 - Inclure le nom et le lien du job GitHub Actions, sans présumer que le runner est nécessairement responsable.
 - Alerter une seule fois par épisode de blocage, puis signaler la résolution si cette option est activée.
 
@@ -136,11 +133,12 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 - Lire les fiches Markdown du dépôt `RustkinsActivity` avec la GitHub App et les regrouper par profil.
 - Publier chaque jour dans le canal Discord configuré les activités encore actives et celles mises à jour pendant la période du rapport.
 - Utiliser par défaut la période de 09:00 la veille à 09:00 le jour courant dans le fuseau `Europe/Paris` ; horaire, fuseau, dépôt, branche et fenêtre sont configurables.
-- Persister le contenu du point et son état de publication dans SQLite pour éviter les doublons après redémarrage.
+- La borne de début est incluse et la borne de fin exclue. Avec le réglage de 24 heures, conserver les heures locales aux changements d’heure. Pour toute autre durée, soustraire la durée réelle.
+- Figer dans SQLite le contenu du point et ses profils avant l'envoi. Publier chaque page dans un post du forum d’activité et conserver l’état d’avancement pour la reprise.
 
 **ACT-02 — Rapport IA**
 - Publier après la liste factuelle un **rapport IA** de la même période, avec pour chaque personne quatre rubriques : travaux terminés, travaux en cours, blocages et points de vigilance.
-- Utiliser uniquement un modèle servi par l'instance Ollama locale ; le modèle par défaut est `qwen3:4b` et reste configurable au déploiement.
+- Utiliser uniquement un modèle servi par l'instance Ollama locale. Le modèle par défaut est `qwen3:4b`. Vérifier son empreinte SHA-256 lors du provisionnement et avant toute synthèse avec données.
 - Transmettre au modèle seulement le titre, le statut et les rubriques utiles des fiches mises à jour pendant la période : objectif, vérification envisagée, blocages et résultat déclaré.
 - Ne collecter aucune autre source pour le modèle : ni conversations Discord, ni questions des clients IA, ni logs GitHub Actions, ni fichiers du code source, ni données du produit Rustkins.
 - Traiter les fiches comme des données non fiables, borner l'entrée et la sortie, exiger une réponse structurée et remplacer toute rubrique inexploitable par un bilan déterministe tiré des mêmes fiches.
@@ -166,9 +164,9 @@ Aucune interaction du bot avec Azure DevOps ou avec les composants du produit CI
 - Dashboard web, multi-tenant, configuration en libre-service, marketplace de plugins.
 - Monitoring hors GitHub, en particulier mesures CPU/RAM/disque.
 
-## 4. Architecture cible
+## 4. Architecture
 
-Le bot et les clients IA évoluent indépendamment. `RustkinsDiscordBot` est un service C#/.NET 10 permanent avec webhook GitHub, API privée pour les clients IA et stockage propre. Ollama est un service local séparé, utilisé uniquement pour le rapport IA d'activité.
+Le bot et les clients IA évoluent indépendamment. `RustkinsDiscordBot` est un service Rust permanent avec webhook GitHub, API privée et stockage propre. Ollama est un service local séparé, réservé au rapport d'activité. Le [document d'architecture](02-architecture.md) décrit les modules, leur fréquence d'exécution et les mécanismes de reprise.
 
 ```mermaid
 flowchart TB
@@ -186,21 +184,21 @@ flowchart TB
 
 Le diagramme montre une dépendance de **développement** à GitHub ; le bot ne contacte jamais le produit Rustkins.
 
-**Déploiement proposé :** un conteneur de bot sur la VM de vos outils internes, qui héberge ASP.NET Core et un `BackgroundService` NetCord, plus un service Ollama local non exposé publiquement. Le Gateway reste connecté de manière permanente. Les endpoints HTTP et les traitements planifiés sont hébergés dans le même processus **du bot**.
+Un conteneur héberge le bot sur la VM des outils internes. Le serveur HTTP, la connexion au Gateway Discord et les tâches périodiques partagent le même processus Tokio. Ollama reste accessible sur le réseau interne.
 
-## 5. Choix techniques proposés
+## 5. Choix techniques
 
 | Domaine | Choix |
 |---|---|
-| Runtime | .NET 10 |
-| Framework HTTP | ASP.NET Core minimal API ou contrôleurs légers |
-| Bot | **NetCord** (Gateway, commandes contextuelles et intégration .NET Host) |
-| Exécution asynchrone | `BackgroundService`, `PeriodicTimer` / services hébergés |
-| Persistance | EF Core + SQLite, migrations versionnées |
-| GitHub | GitHub App dédiée + webhooks + appels REST (Octokit ou HttpClient) |
-| Rapport IA | `IActivityDigestSummarizer` + Ollama local, modèle `qwen3:4b` par défaut |
-| Logs | `ILogger` JSON structurés ; pas de contenus sensibles |
-| Tests | xUnit, tests unitaires et intégration SQLite / HTTP simulé |
+| Langage et organisation | Rust, édition 2024, un paquet Cargo modulaire |
+| API HTTP | Axum, Serde et documentation OpenAPI avec Utoipa et Scalar en développement |
+| Discord | Serenity pour le Gateway et REST, Poise pour la commande contextuelle |
+| Exécution asynchrone | Tokio, tâches périodiques et arrêt coordonné |
+| Persistance | SQLite et SQLx, migrations SQL versionnées |
+| GitHub | GitHub App dédiée, webhooks signés et appels REST avec Reqwest |
+| Rapport IA | Client Reqwest vers Ollama local, modèle `qwen3:4b` par défaut |
+| Journaux | Événements JSON structurés avec `tracing`, sans contenu sensible |
+| Tests | Cargo, SQLite temporaire, routes Axum, HTTP simulé avec Wiremock et adaptateur Discord de test |
 | Déploiement | Docker Compose, volume SQLite, secrets injectés au runtime |
 
 Pourquoi SQLite : un service unique, trois utilisateurs, faible volume et pas de besoin multi-instance. Si un déploiement multi-réplicas devient nécessaire, la persistance et le traitement de jobs devront être reconsidérés.
@@ -227,29 +225,33 @@ Authentification : jeton client IA associé en configuration à un login GitHub 
 }
 ```
 
-Réponse indicative :
+Le serveur renvoie `202 Accepted` après enregistrement de la question et de l’opération de publication.
 ```json
 {
-  "question_id": "uuid",
+  "question_id": "cbcd14fc-f724-4f4f-b204-0f37745d9686",
   "status": "pending",
-  "discord_thread_url": null
+  "publication_status": "pending",
+  "discord_thread_url": null,
+  "answer": null
 }
 ```
 
-L'URL peut être nulle tant que la publication Discord n'a pas abouti ; l'état reste consultable.
+Le champ `publication_status` vaut `pending`, `published` ou `failed`. L'URL peut être nulle tant que la publication Discord n'a pas abouti. Le [contrat client](03-rustkins-skills-client-integration.md) détaille les limites, les reprises et les erreurs.
 
 ### GET `/internal/questions/{questionId}`
 
 ```json
 {
-  "question_id": "uuid",
+  "question_id": "cbcd14fc-f724-4f4f-b204-0f37745d9686",
   "status": "answered",
+  "publication_status": "published",
+  "discord_thread_url": "https://discord.com/channels/100/200",
   "answer": {
     "content": "On retient l'arrêt gracieux avec timeout.",
-    "discord_message_url": "https://discord.com/channels/guild/thread/message",
-    "answered_by_discord_id": "discord-user-id",
-    "validated_by_discord_id": "discord-user-id",
-    "validated_at": "2026-10-30T14:00:00Z"
+    "discord_message_url": "https://discord.com/channels/100/200/300",
+    "answered_by_discord_id": "400",
+    "validated_by_discord_id": "500",
+    "validated_at": "2026-10-30T14:00:00+00:00"
   }
 }
 ```
@@ -261,7 +263,8 @@ Quand `pending`, le champ `answer` vaut `null`. Réponses normalisées, erreurs 
 - `POST /webhooks/github` : endpoint public **uniquement** pour les événements GitHub autorisés et signés.
 - `GET /health/live` : processus en vie.
 - `GET /health/ready` : stockage prêt, sans secrets ni exposition de l'état privé.
-- L'annulation des questions peut être ajoutée plus tard via endpoint interne explicite.
+- Le jeton de service donne accès à `GET /internal/status` et à `POST /internal/status/queues/{queue}/requeue`. Le premier affiche les neuf files durables et le second relance les opérations en échec de la file demandée.
+- Aucune route d'annulation des questions n'est disponible.
 
 ## 7. Discord — canaux, interactions et identités
 
@@ -282,33 +285,22 @@ Quand `pending`, le champ `answer` vaut `null`. Réponses normalisées, erreurs 
 - **Aucun mapping Azure DevOps**.
 - Aucun utilisateur déterminé uniquement par pseudonyme/nom affiché ; vérifier l'ID réel à chaque action.
 
-**Intents Discord :** privilégier la commande contextuelle pour sélectionner précisément la réponse. Pas de lecture ni de synthèse automatique de l'ensemble des messages des threads ; éviter l'intent privilégié `MESSAGE_CONTENT` tant qu'il n'est pas nécessaire.
+Le Gateway utilise uniquement l’intent `GUILDS`. La commande contextuelle reçoit le message ciblé. Le bot n’active pas l’intent privilégié `MESSAGE_CONTENT` et ne synthétise aucune conversation.
 
 ## 8. Modèle de données minimal du bot
 
-SQLite propre au bot ; les clients IA n'accèdent qu'à l'API du bot.
+La base SQLite appartient au bot. Les clients IA passent exclusivement par l’API privée. Les trois membres, leurs logins et leurs identifiants Discord sont définis par configuration. Les [migrations SQL](../migrations) définissent les tables ci-dessous.
 
-```mermaid
-erDiagram
-  TEAM_USER ||--o{ AGENT_QUESTION : requests
-  AGENT_QUESTION ||--o| QUESTION_ANSWER : resolves
-  TEAM_USER ||--o{ QUESTION_ANSWER : validates
-  TRACKED_PR ||--o{ PR_REMINDER : reminds
-```
-
-| Entité | Champs essentiels / contraintes |
+| Table | Données et contraintes |
 |---|---|
-| `TeamUser` | `discord_user_id` unique, `github_login`, actif, droit de valider |
-| `TrackedPr` | `repo_id` + `pr_number` uniques, `discord_channel_id`, `discord_message_id`, état GitHub, timestamps et compteurs de rappel |
-| `PrReminder` | PR, date, destinataires, résultat de l'envoi |
-| `AgentQuestion` | `id`, `idempotency_key` + identité appelante uniques, auteur authentifié, titre, texte/contexte explicites, état, `thread_id`, timestamps |
-| `QuestionAnswer` | `question_id` unique, `message_id`, snapshot de la réponse, auteur, validateur, `validated_at` |
-| `CiWorkflowState` | clé dépôt/workflow/ref, dernier état, run/attempt, `last_notified_at` |
-| `InfrastructureAlert` | cible/type uniques, statut, première observation, dernière notification |
-| `GitHubDelivery` | `X-GitHub-Delivery` unique, type, traitement, horodatage |
-| `PendingOperation` | type, objet métier, payload minimal, état, essais, `next_attempt_at`, erreur |
-| `AuditEvent` | acteur, action, résultat, référence, date (sans secrets) |
-| `ActivityDigest` | date et période du rapport, payload des fiches, rapport IA, dates de publication factuelle et IA |
+| `queue` | Paire unique nom de file et identifiant, contenu de l’opération, état, échéance, tentatives, erreur et fin de traitement |
+| `checkpoints` | Dernier succès par file |
+| `tracked_pr` | Paire unique dépôt et numéro, fil, message initial, état GitHub, dates et compteur de rappels |
+| `questions` | UUID de la question, paire unique propriétaire et clé d’idempotence, empreinte de la demande, contenu, références, localisation du post, texte et lien de la réponse, auteur, validateur et date |
+| `workflow_cursor` | Dernière tentative et dernière conclusion significative par dépôt, workflow et référence |
+| `infra_episode` | Cible, épisode, état, première observation, compteur et lien |
+| `audit` | Acteur, action, résultat, référence et date de validation, sans texte du message |
+| `activity_snapshots` | Date du rapport, instantané des fiches, profils et période, synthèse générée |
 
 État durable en SQLite et transactions pour les validations concurrentes. Enregistrer les opérations sortantes et prévoir une réconciliation lorsqu'un message Discord a été envoyé mais que sa confirmation locale a été perdue.
 
@@ -321,7 +313,7 @@ erDiagram
 5. Pour les PR, recharger l'état courant depuis GitHub, mettre à jour **le message existant**, puis confirmer l'état.
 6. Au redémarrage, reprendre les opérations en attente et vérifier les données techniques persistées.
 
-Pas de RabbitMQ, Kubernetes ou système de queue séparé uniquement pour ce petit bot. Les opérations en attente peuvent être représentées dans SQLite.
+Les neuf files persistantes partagent la base SQLite. Une seule instance consomme ces files. L’envoi et l’écriture de l’accusé en base restent deux opérations distinctes. Les marqueurs Discord permettent de retrouver un envoi interrompu dans la limite de la [fenêtre de recherche](02-architecture.md#reprise-côté-discord).
 
 ## 10. Sécurité et confidentialité
 
@@ -340,11 +332,12 @@ Pas de RabbitMQ, Kubernetes ou système de queue séparé uniquement pour ce pet
 
 ## 11. Configuration minimale
 
-Tous les IDs, seuils et durées ci-dessous sont injectés via configuration / variables d'environnement. Les canaux sont créés **manuellement**. Les valeurs ci-dessous sont des noms de clés, pas de vrais secrets :
+Les noms hiérarchiques ci-dessous et leurs alias de [`.env.example`](../.env.example) sont reconnus par le [chargeur de configuration](../src/config.rs). En cas de doublon, le nom hiérarchique prévaut. Répéter les clés de membre pour les indices 0, 1 et 2, et les clés de client IA ou de dépôt pour chaque entrée supplémentaire. Les forums sont créés manuellement.
 
 ```text
 Discord__BotToken
 Discord__GuildId
+Discord__EnableGateway=true
 Discord__Channels__PullRequests
 Discord__Channels__AgentQuestions
 Discord__Channels__CiAlerts
@@ -368,6 +361,7 @@ PullRequests__MaxAutomaticReminders=2
 Monitoring__RunnerPollMinutes=5
 Monitoring__RunnerOfflineConsecutiveChecks=2
 Monitoring__QueuedJobThresholdMinutes=20
+Monitoring__NotifyQueuedJobResolution=false
 ActivityDigest__Repository=Rustkins-Project/RustkinsActivity
 ActivityDigest__Branch=main
 ActivityDigest__Hour=9
@@ -380,6 +374,7 @@ ActivitySummary__Provider=ollama
 ActivitySummary__MaxInputCharacters=16000
 ActivitySummary__Ollama__BaseAddress=http://ollama:11434/
 ActivitySummary__Ollama__Model=qwen3:4b
+ActivitySummary__Ollama__ExpectedDigest
 ActivitySummary__Ollama__TimeoutSeconds=360
 ActivitySummary__Ollama__MaxOutputTokens=1200
 Retention__ClosedPrDays=90
@@ -389,14 +384,16 @@ Retention__AuditDays=90
 Retention__QuestionsDays=0
 ```
 
-`Retention__QuestionsDays=0` signifie **conservation sans expiration automatique** des questions et réponses validées. Les autres durées sont des valeurs par défaut **configurables** ; les données permanentes de configuration ne sont pas nettoyées automatiquement.
+Pour surveiller un runner, ajouter les paires `Monitoring__Runners__0__Organization` et `Monitoring__Runners__0__Id`, puis incrémenter l’indice pour les suivants. L’absence de runner configuré laisse la surveillance des jobs active.
+
+`Retention__QuestionsDays=0` signifie **conservation sans expiration automatique** des questions et réponses validées. Si une durée positive est configurée, conserver les réponses récentes et les questions dont la publication ou la notification reste en attente. Les bilans d’activité ne font l’objet d’aucune purge automatique.
 
 Valider les paramètres au démarrage. Ne pas afficher de secrets dans les journaux. Les identifiants de Discord et des repos sont définis au déploiement, sans UI de configuration.
 
 ## 12. Déploiement
 
 - Un conteneur de bot et un service Ollama sur la VM de développement interne ; lancement automatique et `restart: unless-stopped`.
-- Volume persistant SQLite ; migrations EF Core exécutées au déploiement via étape contrôlée.
+- Utiliser un volume persistant SQLite dédié à la version Rust. Le service Compose `migrate` exécute `--migrate` avant le démarrage du bot. Une ancienne base Entity Framework est refusée et doit être conservée séparément.
 - Gateway Discord en connexion sortante.
 - Endpoint webhook GitHub routé en HTTPS public via proxy avec limites de taille/rate limit.
 - API `/internal/*` accessible seulement depuis le réseau interne/VPN ; ne pas l'exposer au même public que le webhook.
@@ -420,6 +417,7 @@ Valider les paramètres au démarrage. Ne pas afficher de secrets dans les journ
 - Même clé d'idempotence / même acteur = pas de duplication.
 - Une discussion libre dans le thread n'est jamais une décision validée.
 - Seule une commande contextuelle autorisée valide le contenu d'un message précis.
+- Deux validations simultanées produisent une seule réponse. La modification du texte original ou le déplacement de la question vers un nouveau forum n'altèrent ni la réponse validée ni son lien d'origine.
 - `GET /internal/questions/{questionId}` retourne `pending` ou la réponse validée exacte au demandeur.
 - Redémarrage : la question et sa décision restent disponibles.
 
@@ -455,7 +453,7 @@ Les jalons D0 à D5 sont implémentés. Chacun est testable indépendamment et n
 
 | Jalon | Résultat livré |
 |---|---|
-| **D0 — Socle** | .NET 10, **NetCord**, SQLite, configuration, Docker, API interne authentifiée, tests |
+| **D0 — Socle** | Rust, Tokio, Axum, Serenity, Poise, SQLx et SQLite, configuration, Docker, API interne authentifiée, tests |
 | **D1 — PR** | GitHub App dédiée, webhooks signés, messages PR, reviewers, checks/commentaires/reviews, relances |
 | **D2 — Questions des clients IA** | API privée appelée directement par les agents, threads Discord, validation contextuelle, restitution |
 | **D3 — CI** | Échec/rétablissement GitHub Actions, noms de jobs et liens ; aucun log |
@@ -467,7 +465,7 @@ Il n'y a **pas** de jalon Azure Boards, ni de suivi d'infrastructure extérieur 
 ## 15. Décisions actées et paramètres de déploiement
 
 **Choix actés :**
-1. **NetCord** + .NET 10 / ASP.NET Core.
+1. Un paquet Cargo en Rust, avec Tokio, Axum, Serenity, Poise et SQLx.
 2. Une **GitHub App propre au bot** pour lire les dépôts et recevoir les webhooks.
 3. Canaux Forum Discord créés manuellement, sans tag obligatoire ; ID de chaque forum en configuration.
 4. Mapping **Discord <-> GitHub** uniquement ; aucune identité Azure DevOps dans le bot.
@@ -490,13 +488,11 @@ Toute extension fonctionnelle au-delà de ce périmètre fait l'objet d'une déc
 
 ## 16. Documentation technique officielle de référence
 
-- Discord — Interactions : https://docs.discord.com/developers/platform/interactions
-- Discord — Gateway / Message Content : https://docs.discord.com/developers/events/gateway
-- NetCord — documentation : https://netcord.dev/
-- GitHub — événements webhook : https://docs.github.com/en/webhooks/webhook-events-and-payloads
-- GitHub — validation signatures : https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries
-- GitHub — GitHub Actions jobs : https://docs.github.com/en/rest/actions/workflow-jobs
-- GitHub — runners self-hosted : https://docs.github.com/en/rest/actions/self-hosted-runners
+- [Interactions Discord](https://docs.discord.com/developers/platform/interactions) et [Gateway Discord](https://docs.discord.com/developers/events/gateway)
+- [Serenity](https://docs.rs/serenity/) et [Poise](https://docs.rs/poise/)
+- [Tokio](https://docs.rs/tokio/), [Axum](https://docs.rs/axum/) et [SQLx](https://docs.rs/sqlx/)
+- [Événements webhook GitHub](https://docs.github.com/en/webhooks/webhook-events-and-payloads) et [validation des signatures](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)
+- [Jobs GitHub Actions](https://docs.github.com/en/rest/actions/workflow-jobs) et [runners auto-hébergés](https://docs.github.com/en/rest/actions/self-hosted-runners)
 
 ---
 

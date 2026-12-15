@@ -2,6 +2,8 @@
 
 Plan de travail du 15 décembre 2026 · [Référence .NET après la PR #27](https://github.com/Rustkins-Project/RustkinsDiscordBot/tree/fd27369299dc10834a7f47fe7180f7c61982842f) · [Registre des 144 tests](04-registre-tests-rust.md)
 
+> Ce plan est conservé comme document de conception initial. L’[architecture du code Rust](02-architecture.md), le [registre vérifié](04-registre-tests-rust.md) et le [rapport de recette](05-recette-rust.md) décrivent la livraison et les contrôles restant avant un déploiement.
+
 ## Décision proposée
 
 Conserver le dépôt et son historique. Développer sur `rewrite/rust`, avec une PR en brouillon vers `main` et des commits relisibles par lot. Garder la version C# exécutable pendant la comparaison. Retirer .NET dans un dernier commit distinct une fois la parité démontrée.
