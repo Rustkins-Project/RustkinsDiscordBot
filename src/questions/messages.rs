@@ -74,7 +74,6 @@ pub(super) async fn send(app: &App, question: &Question) -> Result<Location> {
         visible.push_str(&format!("Réponse validée : {}\n", safe(answer)));
     }
     let content = truncate(&visible, PREVIEW - units(&marker)).to_owned();
-    let existing = question.location()?;
     let post = Post {
         forum: app.cfg.questions_forum,
         title: question.title.clone(),
@@ -83,26 +82,39 @@ pub(super) async fn send(app: &App, question: &Question) -> Result<Location> {
         since: question.created,
         ..Default::default()
     };
-    let location = app
-        .discord
-        .post(post, existing, question.validated.is_some())
-        .await?;
-    if existing != Some(location) {
-        for (index, part) in parts(&full, &marker).iter().enumerate() {
-            let suffix = format!("[rustkins-question-part:{id}:{index}]");
-            app.discord
-                .reply(location.thread, part, &suffix, question.created)
-                .await?;
-        }
-    }
-    if let (Some(validator), Some(validated)) = (&question.validator, question.validated) {
-        let prefix = format!("Réponse validée par <@{validator}>. ");
-        let suffix = format!("[rustkins-question-answer:{id}]");
-        app.discord
-            .reply(location.thread, &prefix, &suffix, validated)
+    let mut previous = question.location()?;
+    loop {
+        let location = app
+            .discord
+            .post(post.clone(), previous, question.validated.is_some())
             .await?;
+        if previous != Some(location) {
+            for (index, part) in parts(&full, &marker).iter().enumerate() {
+                let suffix = format!("[rustkins-question-part:{id}:{index}]");
+                app.discord
+                    .reply(location.thread, part, &suffix, question.created)
+                    .await?;
+            }
+        }
+        if let (Some(validator), Some(validated)) = (&question.validator, question.validated) {
+            let prefix = format!("Réponse validée par <@{validator}>. ");
+            let suffix = format!("[rustkins-question-answer:{id}]");
+            match app
+                .discord
+                .reply(location.thread, &prefix, &suffix, validated)
+                .await
+            {
+                // A moderator may delete the thread between the edit and the notice.
+                // Reconcile once by marker, and never retry permissions errors.
+                Err(err) if previous == Some(location) && crate::discord::missing(&err) => {
+                    previous = None;
+                    continue;
+                }
+                result => result?,
+            }
+        }
+        return Ok(location);
     }
-    Ok(location)
 }
 
 #[cfg(test)]

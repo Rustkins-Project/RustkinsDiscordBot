@@ -4,6 +4,7 @@ mod gateway;
 pub mod text;
 
 use crate::{Config, Discord};
+pub(crate) use forums::missing;
 pub use gateway::gateway;
 use std::sync::Arc;
 

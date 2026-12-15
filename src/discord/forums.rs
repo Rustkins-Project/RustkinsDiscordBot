@@ -66,7 +66,7 @@ struct Page {
     has_more: bool,
 }
 
-fn missing(error: &anyhow::Error) -> bool {
+pub(crate) fn missing(error: &anyhow::Error) -> bool {
     matches!(error.downcast_ref::<serenity::Error>(),
         Some(serenity::Error::Http(HttpError::UnsuccessfulRequest(response)))
         if response.status_code.as_u16() == 404 && matches!(response.error.code, 10003 | 10008))

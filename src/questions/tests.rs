@@ -330,11 +330,18 @@ async fn p04_u06_unauthorized_validation_is_audited() {
     );
 }
 
-async fn repair(changed: bool) {
+enum Repair {
+    ForumMoved,
+    StarterDeleted,
+    ThreadDeletedDuringNotice,
+}
+
+async fn repair(cause: Repair) {
     let (mut app, _original, id) = published().await;
     assert!(answer(&app, selected()).await.unwrap());
     let server;
     (app.discord, server) = discord().await;
+    let changed = matches!(cause, Repair::ForumMoved);
     let forum = if changed { 222 } else { 102 };
     Arc::make_mut(&mut app.cfg).questions_forum = forum;
     if !changed {
@@ -345,7 +352,13 @@ async fn repair(changed: bool) {
             thread(40, 102, "titre", false),
         )
         .await;
-        failure(&server, "PATCH", "channels/40/messages/41", 404, 10008).await;
+        if matches!(cause, Repair::ThreadDeletedDuringNotice) {
+            respond(&server, "PATCH", "channels/40/messages/41", json!({})).await;
+            respond(&server, "GET", "channels/40/messages", json!([])).await;
+            failure(&server, "POST", "channels/40/messages", 404, 10003).await;
+        } else {
+            failure(&server, "PATCH", "channels/40/messages/41", 404, 10008).await;
+        }
     }
     identity(&server).await;
     respond(
@@ -390,11 +403,16 @@ async fn repair(changed: bool) {
 
 #[tokio::test]
 async fn p04_u10_repair_after_forum_change() {
-    repair(true).await;
+    repair(Repair::ForumMoved).await;
 }
 #[tokio::test]
 async fn p04_u11_repair_deleted_answer_post() {
-    repair(false).await;
+    repair(Repair::StarterDeleted).await;
+}
+
+#[tokio::test]
+async fn repair_thread_deleted_during_answer_notice() {
+    repair(Repair::ThreadDeletedDuringNotice).await;
 }
 
 async fn existing_post(server: &MockServer, q: &Question) {
