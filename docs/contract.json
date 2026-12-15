@@ -1,0 +1,449 @@
+{
+  "paths": {
+    "/health/live": {
+      "get": {
+        "summary": "Processus actif",
+        "responses": {
+          "200": {
+            "description": "Processus actif",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "summary": "Base accessible et à jour",
+        "responses": {
+          "503": {
+            "description": "Base indisponible"
+          },
+          "200": {
+            "description": "Base accessible et à jour",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/status": {
+      "get": {
+        "summary": "État des files",
+        "responses": {
+          "401": {
+            "description": "Authentification requise"
+          },
+          "403": {
+            "description": "Accès refusé"
+          },
+          "200": {
+            "description": "État des files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service": []
+          }
+        ]
+      }
+    },
+    "/internal/status/queues/{queue}/requeue": {
+      "post": {
+        "summary": "Rejouer les échecs",
+        "responses": {
+          "404": {
+            "description": "File inconnue"
+          },
+          "401": {
+            "description": "Authentification requise"
+          },
+          "403": {
+            "description": "Accès refusé"
+          },
+          "200": {
+            "description": "Rejouer les échecs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Requeued"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "service": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "queue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "path"
+          }
+        ]
+      }
+    },
+    "/internal/questions": {
+      "post": {
+        "summary": "Créer ou retrouver une question",
+        "responses": {
+          "409": {
+            "description": "Conflit de clé"
+          },
+          "413": {
+            "description": "Corps trop volumineux"
+          },
+          "422": {
+            "description": "Question invalide"
+          },
+          "429": {
+            "description": "Quota atteint"
+          },
+          "401": {
+            "description": "Authentification requise"
+          },
+          "403": {
+            "description": "Accès refusé"
+          },
+          "202": {
+            "description": "Créer ou retrouver une question",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Question"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "client": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskQuestion"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/questions/{questionId}": {
+      "get": {
+        "summary": "Lire une question",
+        "responses": {
+          "404": {
+            "description": "Question inconnue"
+          },
+          "401": {
+            "description": "Authentification requise"
+          },
+          "403": {
+            "description": "Accès refusé"
+          },
+          "200": {
+            "description": "Lire une question",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Question"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "client": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "questionId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path"
+          }
+        ]
+      }
+    },
+    "/webhooks/github": {
+      "post": {
+        "summary": "Livraison GitHub signée",
+        "responses": {
+          "200": {
+            "description": "Doublon"
+          },
+          "202": {
+            "description": "Enregistrée"
+          },
+          "204": {
+            "description": "Ignorée"
+          },
+          "400": {
+            "description": "Invalide"
+          },
+          "401": {
+            "description": "Signature invalide"
+          },
+          "413": {
+            "description": "Corps trop volumineux"
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Hub-Signature-256",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          },
+          {
+            "name": "X-GitHub-Delivery",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          },
+          {
+            "name": "X-GitHub-Event",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "AskQuestion": {
+      "type": "object",
+      "properties": {
+        "idempotency_key": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "question": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "context": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "label",
+              "url"
+            ]
+          },
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "idempotency_key",
+        "title",
+        "question",
+        "context",
+        "references"
+      ]
+    },
+    "Question": {
+      "type": "object",
+      "properties": {
+        "question_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "answered"
+          ]
+        },
+        "publication_status": {
+          "enum": [
+            "pending",
+            "published",
+            "failed"
+          ]
+        },
+        "discord_thread_url": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "uri"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "answer": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "discord_message_url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "answered_by_discord_id": {
+                  "type": "string"
+                },
+                "validated_by_discord_id": {
+                  "type": "string"
+                },
+                "validated_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "content",
+                "discord_message_url",
+                "answered_by_discord_id",
+                "validated_by_discord_id",
+                "validated_at"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "question_id",
+        "status",
+        "publication_status",
+        "discord_thread_url",
+        "answer"
+      ]
+    },
+    "InternalStatus": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "teamMembersConfigured": {
+          "type": "integer"
+        },
+        "queues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/Status"
+          }
+        }
+      },
+      "required": [
+        "status",
+        "teamMembersConfigured",
+        "queues"
+      ]
+    },
+    "Health": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ]
+    },
+    "Requeued": {
+      "type": "object",
+      "properties": {
+        "queue": {
+          "type": "string"
+        },
+        "requeued": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "queue",
+        "requeued"
+      ]
+    }
+  },
+  "securitySchemes": {
+    "service": {
+      "type": "http",
+      "scheme": "bearer"
+    },
+    "client": {
+      "type": "http",
+      "scheme": "bearer"
+    }
+  }
+}
