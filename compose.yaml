@@ -5,7 +5,7 @@ services:
     environment:
       ConnectionStrings__BotDb: Data Source=/data/bot.db
     volumes:
-      - bot-data:/data
+      - bot-rust-data:/data
     restart: "no"
 
   ollama:
@@ -94,9 +94,9 @@ services:
       InternalApi__Clients__0__Token: ${AI_CLIENT_0_TOKEN:?required}
       InternalApi__MaxQuestionsPerHour: ${AI_QUESTIONS_MAX_PER_HOUR:-20}
     volumes:
-      - bot-data:/data
+      - bot-rust-data:/data
       - ${GITHUB_PRIVATE_KEY_FILE:?required}:/run/secrets/github-app.pem:ro
 
 volumes:
-  bot-data:
+  bot-rust-data:
   ollama-data:

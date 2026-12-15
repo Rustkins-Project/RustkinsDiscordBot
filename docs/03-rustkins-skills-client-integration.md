@@ -1,7 +1,6 @@
 # Intégration de RustkinsSkills avec les questions du Discord Bot
 
-> **Statut :** contrat de l'intégration disponible entre le skill [`rustkins-ask-team`](https://github.com/Rustkins-Project/RustkinsSkills/blob/main/skills/rustkins-ask-team/SKILL.md) et les routes D2 existantes. Une recette locale a publié une question et relu sa réponse validée par un membre de l'équipe ; les tests automatisés du client simulent les appels HTTP.
-> Sources : `src/RustkinsDiscordBot.Api/Questions/QuestionsController.cs`, `docs/01-cahier-des-charges.md` et [guide du client](https://github.com/Rustkins-Project/RustkinsSkills/blob/main/skills/rustkins-ask-team/references/questions-workflow.md).
+Le skill [`rustkins-ask-team`](https://github.com/Rustkins-Project/RustkinsSkills/blob/main/skills/rustkins-ask-team/SKILL.md) continue d’utiliser les routes D2 du bot Rust. Le [module HTTP des questions](../src/questions/api.rs) définit les requêtes et réponses. Le [module métier](../src/questions.rs) gère l’idempotence et la validation. Le [guide du client](https://github.com/Rustkins-Project/RustkinsSkills/blob/main/skills/rustkins-ask-team/references/questions-workflow.md) décrit le parcours de l’agent.
 
 ## Frontière de responsabilités
 
@@ -20,27 +19,37 @@ L'ancien RustkinsMCP n'est pas un client requis. Le skill utilise son client HTT
 | Créer/reprendre une question | `POST /internal/questions` | `Authorization: Bearer <token IA du développeur>` | HTTP `202 Accepted` |
 | Relire l'état d'une question | `GET /internal/questions/{questionId}` | Même jeton propriétaire | HTTP `200 OK` |
 
-Le corps JSON du POST suit le record `AskQuestionRequest` et le naming JSON public du serveur :
+Envoyer le POST en JSON UTF-8 avec `Content-Type: application/json`. Les noms de champs restent en `snake_case`. L’exemple ci-dessous utilise une clé fictive.
 
 ```json
 {
   "idempotency_key": "550e8400-e29b-41d4-a716-446655440000",
   "title": "Choix technique à arbitrer",
   "question": "Quelle stratégie valide-t-on pour la reprise après crash ?",
-  "context": "Résumé factuel, alternatives et raisons du blocage ; aucun secret.",
+  "context": "La publication peut être interrompue après son acceptation par Discord.",
   "references": [
     {"label": "PR", "url": "https://github.com/Rustkins-Project/RustkinsSkills/pulls"}
   ]
 }
 ```
 
-Exemple indicatif : ne pas émettre une question réelle avec ce UUID ou une URL de référence arbitraire.
+Le corps entier est limité à 16 384 octets. Les limites des champs texte sont exprimées en unités UTF-16 afin de conserver le décompte du contrat historique. Une lettre accentuée précomposée occupe une unité et un emoji comme 🦀 en occupe deux.
 
-La réponse (noms des champs du contrat public C#) contient :
+| Champ | Règle |
+|---|---|
+| `idempotency_key` | UUID différent de l’UUID nul, stable pour chaque nouvelle tentative du même envoi |
+| `title` | Texte non blanc, 150 unités maximum |
+| `question` | Texte non blanc, 4 000 unités maximum |
+| `context` | Texte non blanc, 2 000 unités maximum |
+| `references` | Tableau obligatoire, éventuellement vide, de 10 éléments maximum |
+| `references[].label` | Texte non blanc, 100 unités maximum |
+| `references[].url` | URL HTTPS absolue de 500 unités maximum |
+
+Le bot déduit l’auteur du jeton et crée un `question_id` indépendant de la clé d’envoi. Le POST et le GET renvoient le même format de réponse. Voici l’état d’une question enregistrée avant sa publication dans Discord.
 
 ```json
 {
-  "question_id": "550e8400-e29b-41d4-a716-446655440000",
+  "question_id": "cbcd14fc-f724-4f4f-b204-0f37745d9686",
   "status": "pending",
   "publication_status": "pending",
   "discord_thread_url": null,
@@ -48,9 +57,31 @@ La réponse (noms des champs du contrat public C#) contient :
 }
 ```
 
-Une question `answered` comporte un objet `answer` avec `content`, `discord_message_url`, `answered_by_discord_id`, `validated_by_discord_id` et `validated_at`. **Ne jamais supposer que `question_id` retourné est égal à `idempotency_key`** : ce sont deux identifiants différents.
+**Conserver le `question_id` retourné par le bot** pour les lectures ultérieures. Un nouveau POST avec la même clé, le même propriétaire et les mêmes données renvoie `202` et le même identifiant. Le serveur compare les valeurs avant suppression des espaces en bordure des textes. L’ordre des propriétés JSON est sans effet. Modifier le contenu ou réordonner les références avec la même clé provoque un conflit.
 
-Le statut métier est `pending` ou `answered`. Le statut de publication Discord est **distinct** : `pending` peut demeurer même si le client a reçu `202`. Le bot peut rencontrer un échec de publication ; ne pas interpréter cet échec comme une réponse à la question.
+Le statut métier `status` vaut `pending` ou `answered`. Le champ `publication_status` suit séparément la publication Discord et prend les valeurs `pending`, `published` ou `failed`. Un échec de publication ne constitue jamais une décision.
+
+Après validation explicite, `answer` contient le texte exact `content`, le lien `discord_message_url`, les identifiants Discord de l’auteur `answered_by_discord_id` et du validateur `validated_by_discord_id` sous forme de chaînes, et l’horodatage `validated_at` avec son décalage UTC.
+
+**Le lien du message validé est figé au moment de la validation.** Si le bot répare la publication en recréant le post dans un autre forum, `discord_thread_url` désigne le nouveau fil, tandis que `answer.discord_message_url` continue de désigner le message d’origine. Utiliser le lien fourni tel quel. Si le message disparaît de Discord, le texte enregistré reste la réponse de référence.
+
+### Erreurs et reprises
+
+Les erreurs de l’API privée utilisent `application/problem+json`. Le client peut exploiter `errorCode` et communiquer `traceId` pour identifier une erreur.
+
+| HTTP | Code | Action du client |
+|---|---|---|
+| 401 | `unauthenticated` | Vérifier le jeton et le schéma Bearer |
+| 403 | `forbidden` | Vérifier que le jeton appartient au rôle client IA |
+| 404 | `question_not_found` | Vérifier l’UUID et le profil. Le serveur masque les questions d’un autre propriétaire |
+| 409 | `idempotency_conflict` | Rétablir les données initiales ou préparer une nouvelle demande distincte |
+| 413 | `payload_too_large` | Réduire la taille en octets du JSON |
+| 415 | `unsupported_media_type` | Envoyer le type de contenu JSON |
+| 422 | `invalid_question` | Corriger les champs indiqués dans `errors` |
+| 429 | `rate_limited` | Respecter le nombre de secondes indiqué par `Retry-After` |
+| 500 | `unexpected_error` | Reprendre après rétablissement du service avec la même clé |
+
+Par défaut, le bot autorise 20 POST par fenêtre fixe d’une heure et par identité, y compris les nouvelles tentatives. Ce compteur est en mémoire. Les questions et leur clé d’idempotence sont conservées dans SQLite.
 
 ## Procédure de `rustkins-ask-team`
 
@@ -76,7 +107,9 @@ Le statut métier est `pending` ou `answered`. Le statut de publication Discord 
 
 Les tests du client Skills couvrent la préparation, le retry après timeout avec la même clé, `pending` puis `answered`, la séparation par profil, le refus des réponses incomplètes, les erreurs d'authentification sans fuite du jeton et la restriction HTTP à la boucle locale. Les tests automatisés du bot couvrent son API et ses opérations durables séparément.
 
-Une recette sur le bot local a confirmé la publication d'une question, sa validation humaine sur Discord et la lecture de la réponse `answered` par le client. Les autres cas de panne en conditions réelles (publication différée ou en erreur, `429`, indisponibilité réseau) restent à vérifier lors des essais opérationnels ; les tests simulés ne prouvent pas ces parcours distants.
+Les [tests du bot Rust](../src/questions/tests.rs) couvrent notamment les envois concurrents, le redémarrage, la validation explicite, la perte d’un accusé de réception et la réparation d’un post. Exécuter `cargo test --locked --lib questions::` à la racine du dépôt.
+
+Pour la recette sur un serveur Discord d’essai, utiliser le client Skills sans modification. Publier une question de test, reprendre le même envoi après une perte de réponse HTTP et vérifier qu’un seul fil est créé. Faire valider un message par un second membre, relancer le client et comparer la réponse retournée avec le message original. Vérifier également qu’un autre propriétaire reçoit `404`. La recette historique du bot C# ne valide pas à elle seule le déploiement Rust.
 
 ## Références
 

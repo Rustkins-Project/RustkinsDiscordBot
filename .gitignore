@@ -1,7 +1,13 @@
-**/bin/
-**/obj/
-**/TestResults/
+/target/
 *.db
 *.db-shm
 *.db-wal
+*.db-journal
+*.pem
 .env
+.env.*
+!.env.example
+# Build outputs left by checkouts of legacy-dotnet
+**/bin/
+**/obj/
+**/TestResults/

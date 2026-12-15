@@ -1,23 +1,21 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0.401-noble AS build
-WORKDIR /src
-COPY global.json Directory.Build.props Directory.Packages.props NuGet.Config ./
-COPY src/RustkinsDiscordBot.Domain/RustkinsDiscordBot.Domain.csproj src/RustkinsDiscordBot.Domain/
-COPY src/RustkinsDiscordBot.Domain/packages.lock.json src/RustkinsDiscordBot.Domain/
-COPY src/RustkinsDiscordBot.Application/RustkinsDiscordBot.Application.csproj src/RustkinsDiscordBot.Application/
-COPY src/RustkinsDiscordBot.Application/packages.lock.json src/RustkinsDiscordBot.Application/
-COPY src/RustkinsDiscordBot.Infrastructure/RustkinsDiscordBot.Infrastructure.csproj src/RustkinsDiscordBot.Infrastructure/
-COPY src/RustkinsDiscordBot.Infrastructure/packages.lock.json src/RustkinsDiscordBot.Infrastructure/
-COPY src/RustkinsDiscordBot.Api/RustkinsDiscordBot.Api.csproj src/RustkinsDiscordBot.Api/
-COPY src/RustkinsDiscordBot.Api/packages.lock.json src/RustkinsDiscordBot.Api/
-RUN dotnet restore src/RustkinsDiscordBot.Api/RustkinsDiscordBot.Api.csproj --configfile NuGet.Config --locked-mode
-COPY src/ src/
-RUN dotnet publish src/RustkinsDiscordBot.Api/RustkinsDiscordBot.Api.csproj -c Release --no-restore -o /app/publish /p:UseAppHost=false
+FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS build
+WORKDIR /workspace
+COPY Cargo.toml Cargo.lock build.rs ./
+COPY migrations/ ./migrations/
+COPY docs/contract.json docs/scalar.html ./docs/
+COPY src/ ./src/
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/workspace/target \
+    cargo build --locked --release --jobs 4 && \
+    cp target/release/rustkins-discord-bot /bot
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.12-noble
-RUN mkdir /data && chown app:app /data
-WORKDIR /app
-COPY --from=build /app/publish ./
-USER app
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+RUN mkdir -p /data && chown 10001:10001 /data
+COPY --from=build /bot /usr/local/bin/rustkins-discord-bot
+WORKDIR /data
+USER 10001:10001
+ENV RUSTKINS_LISTEN=0.0.0.0:8080
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD ["dotnet", "RustkinsDiscordBot.Api.dll", "--health-check"]
-ENTRYPOINT ["dotnet", "RustkinsDiscordBot.Api.dll"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD ["rustkins-discord-bot","--health-check"]
+ENTRYPOINT ["rustkins-discord-bot"]
