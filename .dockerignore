@@ -1,8 +1,9 @@
-**/bin
-**/obj
-**/TestResults
-.git
-.env
-*.db
-*.db-shm
-*.db-wal
+*
+!Cargo.toml
+!Cargo.lock
+!build.rs
+!migrations/
+!src/
+!docs/contract.json
+!docs/scalar.html
+src/RustkinsDiscordBot.*
