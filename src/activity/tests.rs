@@ -75,6 +75,17 @@ fn card(title: &str, profile: &str, status: Status, hour: i64) -> Activity {
     }
 }
 
+#[test]
+fn verification_keeps_all_lines_after_the_last_marker() {
+    let mut activity = card("Pipeline", "Alice", Status::InProgress, 1);
+    activity.sections.journal =
+        "Vérification envisagée : ancienne consigne.\nNote privée.\nVérification envisagée :\nRelancer les tests\net vérifier le rapport."
+            .into();
+    let input = facts::input(&window(), &[&activity], 16000).unwrap();
+    assert!(input.contains("Vérification envisagée : Relancer les tests et vérifier le rapport"));
+    assert!(!input.contains("ancienne consigne") && !input.contains("Note privée"));
+}
+
 #[derive(Default)]
 struct Forum {
     posts: Mutex<BTreeMap<String, Post>>,

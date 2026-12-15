@@ -52,7 +52,7 @@ impl Activity {
         let check = VERIFICATION
             .find_iter(&sections.journal)
             .last()
-            .and_then(|hit| sections.journal[hit.end()..].lines().next())
+            .map(|hit| &sections.journal[hit.end()..])
             .unwrap_or_default();
         let data = [
             ("Objectif", fact(&sections.summary)),

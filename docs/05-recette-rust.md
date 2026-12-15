@@ -7,9 +7,9 @@ Essais locaux du 15 décembre 2026 à partir de la [référence .NET après la P
 | Contrôle | Constat |
 |---|---|
 | Référence .NET | 82 cas unitaires et 62 cas d’intégration réussis |
-| Rust | 134 tests autonomes réussis et 1 test supplémentaire avec le client Python de RustkinsSkills |
+| Rust | 136 tests autonomes réussis et 1 test supplémentaire avec le client Python de RustkinsSkills |
 | Correspondances | Les 144 scénarios initiaux sont répartis sur 125 tests Rust. Certains tests couvrent plusieurs étapes d’une même séquence |
-| Couverture globale | 90,01 % des lignes et 80,64 % des branches |
+| Couverture globale | 90,02 % des lignes et 80,41 % des branches |
 | Serveur, Discord et tâches | 88,47 % des lignes et 77,87 % des branches |
 | Qualité | Formatage, Clippy avec avertissements bloquants et compilation Release réussis |
 | SQLite | Migration répétée, refus d’une base EF, conservation des instants après réouverture, sauvegarde et restauration sur fichier isolé, intégrité, reprise des files et suppression atomique |
@@ -25,7 +25,9 @@ Les deux exécutables Release ont été lancés séparément sur la boucle local
 - Les deux versions rendent les mêmes codes sur 28 cas sur 29 et les mêmes corps normalisés sur 27 cas sur 29. Les sept files hors activité conservent la valeur initiale historique de `lastSucceededAt` au 1er janvier de l’an 1, jusqu’au premier succès.
 - Un corps de question dépassant 16 384 octets reçoit désormais `413 payload_too_large`, comme prévu au plan. La référence a renvoyé `500 unexpected_error`.
 - Un JSON mal formé reçoit toujours `422 invalid_question`. Le détail textuel du parseur est remplacé par un diagnostic générique pour le champ `$`.
-- La réparation d’un post de question conserve le lien du message validé dans son fil d’origine. Le lien du fil de discussion suit le post recréé. Ce cas est testé séparément avec l’adaptateur Discord.
+- La réparation d’un post de question conserve le lien du message validé dans son fil d’origine. Le lien du fil de discussion suit le post recréé. Le test `repair_thread_deleted_during_answer_notice` vérifie également la disparition du fil entre la modification du premier message et l’envoi de l’avis de validation.
+- Le test `verification_keeps_all_lines_after_the_last_marker` contrôle la conservation des vérifications sur plusieurs lignes dans les fiches d’activité.
+- La reprise des bilans en retard s’effectue par lots de 20 dates par file et par minute. Si GitHub retourne une page de contrôles incomplète, le bot évite de publier un état de PR partiel.
 
 ## Reproduire les contrôles
 
